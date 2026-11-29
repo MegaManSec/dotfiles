@@ -17,7 +17,9 @@ jobs:
           pairs=(
             "macos/Users/jrogers/.nanorc:freebsd/home/user/.nanorc"
             "macos/Users/jrogers/.bash_profile:freebsd/home/user/.bash_profile"
+            "macos/Users/jrogers/.bashrc:freebsd/home/user/.bashrc"
             "macos/Users/jrogers/.gitconfig:freebsd/home/user/.gitconfig"
+            "macos/Users/jrogers/.gitconfig.megamansec:freebsd/home/user/.gitconfig.megamansec"
             "macos/Users/jrogers/.ssh:freebsd/home/user/.ssh"
             "macos/usr/local/etc/blocked-hosts:freebsd/usr/local/etc/blocked-hosts"
             "macos/usr/local/etc/cloaked-hosts:freebsd/usr/local/etc/cloaked-hosts"

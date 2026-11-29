@@ -1,0 +1,4 @@
+[include]
+    path = ~/.gitconfig.megamansec
+[gpg]
+    program = /opt/homebrew/bin/gpg

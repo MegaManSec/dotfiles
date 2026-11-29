@@ -15,15 +15,19 @@
     }
   },
   "modelSettings": {
-    "claude-sonnet-5": {
-      "effortLevel": "high"
+    "claude-fable-5-2": {
+      "effortLevel": "xhigh"
     },
     "claude-opus-5-5": {
       "effortLevel": "xhigh"
+    },
+    "claude-sonnet-5-5": {
+      "effortLevel": "high"
     }
   },
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "switchModelsOnFlag": true,
-  "autoUpdatesChannel": "stable"
+  "autoUpdatesChannel": "stable",
+  "effortLevel": "high"
 }

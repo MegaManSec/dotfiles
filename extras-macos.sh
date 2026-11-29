@@ -53,7 +53,7 @@ trap 'rm -rf "$tmp"' EXIT
 sudo -v
 
 login_items="$(osascript -e 'tell application "System Events" to get the name of every login item' | tr ',' '\n' | sed 's/^ *//')"
-for app in "Magic Switch" "Bitwarden"; do
+for app in "Magic Switch" "BetterDisplay"; do
   if [ ! -d "/Applications/$app.app" ]; then
     echo "skipped login item $app: not installed"
   elif ! printf '%s\n' "$login_items" | grep -qxF "$app"; then
@@ -66,6 +66,11 @@ guid="$(dscl . -read "/Users/$USER" GeneratedUID | awk '{print $2}')"
 key=":CBUser-$guid:CBBlueReductionStatus"
 cb="$tmp/corebrightness.plist"
 cb_changed=0
+cb_set() {
+  /usr/libexec/PlistBuddy -c "Set $1 $3" "$cb" 2>/dev/null ||
+    /usr/libexec/PlistBuddy -c "Add $1 $2 $3" "$cb"
+  cb_changed=1
+}
 sudo /usr/bin/defaults export com.apple.CoreBrightness - | cat > "$cb"
 mode="$(/usr/libexec/PlistBuddy -c "Print $key:BlueReductionMode" "$cb" 2>/dev/null || true)"
 auto="$(/usr/libexec/PlistBuddy -c "Print $key:AutoBlueReductionEnabled" "$cb" 2>/dev/null || true)"
@@ -88,6 +93,18 @@ for d in $displays; do
     cb_changed=1
   fi
 done
+if [ -n "$mode" ] && [ "$(/usr/libexec/PlistBuddy -c "Print :CBUser-$guid:CBColorAdaptationEnabled" "$cb" 2>/dev/null || true)" != "0" ]; then
+  echo "+ turn off True Tone"
+  cb_set ":CBUser-$guid:CBColorAdaptationEnabled" integer 0
+fi
+if ! /usr/libexec/PlistBuddy -c "Print :KeyboardBacklight" "$cb" >/dev/null 2>&1; then
+  echo "skipped keyboard backlight: change the keyboard brightness once, then rerun"
+elif [ "$(/usr/libexec/PlistBuddy -c "Print :KeyboardBacklight:KeyboardBacklightABEnabled" "$cb" 2>/dev/null || true)" != "false" ] ||
+  [ "$(/usr/libexec/PlistBuddy -c "Print :KeyboardBacklight:KeyboardBacklightMuted" "$cb" 2>/dev/null || true)" != "true" ]; then
+  echo "+ turn off the keyboard backlight and its adjustment in low light"
+  cb_set ":KeyboardBacklight:KeyboardBacklightABEnabled" bool false
+  cb_set ":KeyboardBacklight:KeyboardBacklightMuted" bool true
+fi
 if [ "$cb_changed" -eq 1 ]; then
   sudo /usr/bin/defaults import com.apple.CoreBrightness "$cb"
   sudo /usr/bin/killall corebrightnessd
@@ -96,6 +113,26 @@ fi
 if [ "$(/usr/bin/defaults -currentHost read -g com.apple.mouse.tapBehavior 2>/dev/null || true)" != "1" ]; then
   echo "+ turn on tap to click"
   /usr/bin/defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1
+fi
+
+dock_tile() {
+  printf '<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>%s</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>' "$1"
+}
+dock="$tmp/dock.plist"
+/usr/bin/defaults export com.apple.dock "$dock"
+dock_apps=""
+i=0
+while id="$(/usr/bin/plutil -extract "persistent-apps.$i.tile-data.bundle-identifier" raw -o - "$dock" 2>/dev/null)"; do
+  dock_apps="$dock_apps $id"
+  i=$((i + 1))
+done
+if [ "$dock_apps" != " com.apple.Terminal org.mozilla.firefox" ] ||
+  [ "$(/usr/bin/plutil -extract persistent-others raw -o - "$dock" 2>/dev/null || echo 0)" != "0" ]; then
+  echo "+ set the Dock to Terminal and Firefox"
+  /usr/bin/defaults write com.apple.dock persistent-apps -array \
+    "$(dock_tile /System/Applications/Utilities/Terminal.app)" "$(dock_tile /Applications/Firefox.app)"
+  /usr/bin/defaults write com.apple.dock persistent-others -array
+  /usr/bin/killall Dock
 fi
 
 wallpaper="$HOME/wallpaper.jpg"
@@ -113,6 +150,50 @@ for k in AutoSubmit ThirdPartyDataSubmit; do
     sudo /usr/bin/defaults write "$diag" "$k" -bool false
   fi
 done
+
+for setting in "c sleep 0" "b displaysleep 10" "c womp 0"; do
+  set -- $setting
+  current="$(pmset -g custom | awk -v sec="$1" -v key="$2" '/^Battery Power:/ {s="b"} /^AC Power:/ {s="c"} s == sec && $1 == key {print $2}')"
+  if [ -n "$current" ] && [ "$current" != "$3" ]; then
+    echo "+ pmset -$1 $2 $3"
+    sudo pmset "-$1" "$2" "$3"
+  fi
+done
+
+fw=/usr/libexec/ApplicationFirewall/socketfilterfw
+for setting in "globalstate enabled" "stealthmode is on" "loggingmode is on"; do
+  name="${setting%% *}"
+  state="$("$fw" "--get$name" 2>&1 || true)"
+  case "$state" in
+    *"managed Mac"*) echo "skipped firewall $name: managed by this Mac's MDM" ;;
+    *"${setting#* }"*) ;;
+    *)
+      echo "+ turn on firewall $name"
+      sudo "$fw" "--set$name" on >/dev/null ;;
+  esac
+done
+
+if ! sysadminctl -screenLock status 2>&1 | grep -q 'immediate'; then
+  echo "+ require the password immediately after sleep or the screen saver (enter your password)"
+  sysadminctl -screenLock immediate -password -
+fi
+
+su="/Library/Preferences/com.apple.SoftwareUpdate"
+for k in AutomaticCheckEnabled AutomaticDownload ConfigDataInstall CriticalUpdateInstall AutomaticallyInstallAppUpdates; do
+  if [ "$(sudo /usr/bin/defaults read "$su" "$k" 2>/dev/null || true)" != "1" ]; then
+    echo "+ turn on software update $k"
+    sudo /usr/bin/defaults write "$su" "$k" -bool true
+  fi
+done
+if [ "$(sudo /usr/bin/defaults read /Library/Preferences/com.apple.commerce AutoUpdate 2>/dev/null || true)" != "1" ]; then
+  echo "+ turn on App Store automatic updates"
+  sudo /usr/bin/defaults write /Library/Preferences/com.apple.commerce AutoUpdate -bool true
+fi
+
+if sudo /usr/bin/defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null 2>&1; then
+  echo "+ turn off automatic login"
+  sudo sysadminctl -autologin off
+fi
 
 if littlesnitch_ready; then
   while IFS= read -r line; do
@@ -135,6 +216,6 @@ cat <<'EOF'
 Still to do by hand:
 - Approve the Little Snitch network extension and any Privacy & Security prompts (Full Disk Access, Accessibility, Bluetooth).
 - Pair Magic Switch with the other Mac.
-- Sign in to Bitwarden and Spotify.
+- Sign in to Spotify.
 - Log out and back in, then check System Settings > Apple Intelligence & Siri shows Apple Intelligence off.
 EOF

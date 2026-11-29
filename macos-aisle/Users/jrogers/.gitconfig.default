@@ -1,0 +1,8 @@
+[include]
+    path = ~/.gitconfig.work
+[gpg]
+    program = /opt/homebrew/bin/gpg
+[commit]
+    gpgsign = true
+[tag]
+    gpgSign = true

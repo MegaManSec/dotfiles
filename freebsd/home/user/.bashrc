@@ -1,1 +1,1 @@
-.bash_profile
+[[ $- == *i* && -r ~/.bash_profile ]] && source ~/.bash_profile

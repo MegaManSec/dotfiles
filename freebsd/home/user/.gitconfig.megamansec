@@ -1,0 +1,8 @@
+[user]
+    name = Joshua Rogers
+    email = MegaManSec@users.noreply.github.com
+    signingkey = 3379787973CD418B
+[commit]
+    gpgsign = true
+[tag]
+    gpgSign = true

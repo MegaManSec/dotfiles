@@ -2,6 +2,7 @@
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 eval "$(/opt/homebrew/bin/brew shellenv)"
 brew bundle --file="$HOME/Brewfile"
+[ -f "$HOME/Brewfile.work" ] && brew bundle --file="$HOME/Brewfile.work"
 [ -x /opt/homebrew/bin/bash ] && sudo chsh -s /opt/homebrew/bin/bash jrogers
 
 sudo brew services start dnscrypt-proxy

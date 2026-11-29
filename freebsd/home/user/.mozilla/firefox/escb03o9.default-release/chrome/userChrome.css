@@ -4,19 +4,34 @@
 /* Copy Clean Link */
 /*#context-stripOnShareLink,*/
 
-/* Send Link to Device */
+/* Send Link to Device (or "Send Link to Mobile") */
 #context-sendlinktodevice,
 
 /* Separator above "Send Link to Device" */
 #context-sep-sendlinktodevice,
 
-/* Print Selection... */
+/* Send to Device (or "Send to Mobile") */
+#context-sendpagetodevice,
+
+/* Separator above "Send to Device" */
+#context-sep-sendpagetodevice,
+
+/* Open Link in Split View */
+#context-openlinkinsplitview,
+
+/* Open Link in New Container Tab */
+#context-openlinkinusercontext-menu,
+
+/* Move Section to Mini Window */
+#context-use-mini-window,
+
+/* Print Selection… */
 #context-print-selection,
 
-/* Translate Selection to ... */
+/* Translate Selection to … */
 #context-translate-selection,
 
-/* Separator below "Translate Selection to ... */
+/* Separator below "Translate Selection to …" */
 #frame-sep,
 
 /* Take Screenshot */
@@ -25,7 +40,7 @@
 /* Separator below "Take Screenshot" */
 #context-sep-screenshots,
 
-/* Separator above "Copy Link [..]" */
+/* Separator above "Copy Link to Highlight" */
 #context-sep-selectall,
 
 /* Copy Link to Highlight */
@@ -37,16 +52,19 @@
 /* Inspect Accessibility Properties */
 #context-inspect-a11y,
 
-/* Email Video... */
+/* Email Video… */
 #context-sendvideo,
 
-/* Bookmark Link... */
+/* Take Snapshot… */
+#context-video-saveimage,
+
+/* Bookmark Link… */
 #context-bookmarklink,
 
-/* Save Link As... */
+/* Save Link As… */
 #context-savelink,
 
-/* Email Image... */
+/* Email Image… */
 #context-sendimage,
 
 /* Set Image as Desktop Background… */
@@ -55,7 +73,7 @@
 /* Separator above "Set Image as Desktop Background…" */
 #context-sep-setbackground,
 
-/* Bookmark Page... */
+/* Bookmark Page… */
 #context-bookmarkpage,
 
 /* Separator for spelling-related items */

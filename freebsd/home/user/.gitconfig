@@ -1,5 +1,4 @@
 [user]
-    email = MegaManSec@users.noreply.github.com
     name = Joshua Rogers
 [init]
     defaultBranch = main
@@ -15,4 +14,13 @@
 [branch]
     sort = -committerdate
 [include]
+    path = ~/.gitconfig.default
     path = ~/.gitconfig.local
+[includeIf "hasconfig:remote.*.url:github.com:[Mm][Ee][Gg][Aa][Mm][Aa][Nn][Ss][Ee][Cc]/**"]
+    path = ~/.gitconfig.megamansec
+[includeIf "hasconfig:remote.*.url:*@github.com:[Mm][Ee][Gg][Aa][Mm][Aa][Nn][Ss][Ee][Cc]/**"]
+    path = ~/.gitconfig.megamansec
+[includeIf "hasconfig:remote.*.url:*://github.com*/[Mm][Ee][Gg][Aa][Mm][Aa][Nn][Ss][Ee][Cc]/**"]
+    path = ~/.gitconfig.megamansec
+[includeIf "hasconfig:remote.*.url:*://*@github.com*/[Mm][Ee][Gg][Aa][Mm][Aa][Nn][Ss][Ee][Cc]/**"]
+    path = ~/.gitconfig.megamansec

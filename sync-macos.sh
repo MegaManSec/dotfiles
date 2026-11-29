@@ -7,7 +7,17 @@ repo="$(cd "$(dirname "$0")" && pwd)"
 tab="$(printf '\t')"
 work=""
 if [ -e "$HOME/.config/dotfiles/work" ]; then
-  work="$repo/macos-work"
+  overlay="$(head -n 1 "$HOME/.config/dotfiles/work")"
+  case "$overlay" in
+    ""|*[!a-z0-9-]*)
+      echo "$HOME/.config/dotfiles/work must name an overlay, such as aisle for ./macos-aisle." >&2
+      exit 1 ;;
+  esac
+  work="$repo/macos-$overlay"
+  if [ ! -d "$work" ]; then
+    echo "$HOME/.config/dotfiles/work names $overlay, but $work does not exist." >&2
+    exit 1
+  fi
 fi
 dry=0
 [ "${1:-}" = "-n" ] && dry=1
@@ -33,6 +43,7 @@ com.apple.CloudSubscriptionFeatures.optIn
 com.apple.HIToolbox
 com.apple.LaunchServices/com.apple.launchservices.secure
 com.apple.Passwords
+com.apple.Safari
 com.apple.Spotlight
 com.apple.Terminal
 com.apple.TextInputMenu
@@ -40,13 +51,18 @@ com.apple.TextInputMenuAgent
 com.apple.WindowManager
 com.apple.assistant.support
 com.apple.controlcenter
+com.apple.dock
 com.apple.driver.AppleBluetoothMultitouch.mouse
 com.apple.driver.AppleBluetoothMultitouch.trackpad
+com.apple.finder
+com.apple.keyboard.preferences
 com.apple.menuextra.clock
 com.apple.ncprefs
 com.apple.screensaver
 com.apple.symbolichotkeys
 com.apple.universalaccess
+com.megamansec.magic-switch
+pro.betterdisplay.BetterDisplay
 "
 
 byhost_prefs="
@@ -94,7 +110,7 @@ seed_marker() {
     "Library/Application Support/com.apple.sharedfilelist/"*) ;;
     "Library/Application Support/"*/*) printf '%s\n' "$1" | cut -d/ -f1-3 ;;
     Library/Shortcuts/*) echo Library/Shortcuts ;;
-    .gitconfig.local|.gitconfig.work) echo "$1" ;;
+    .gitconfig.local|.gitconfig.work|.bash_profile.local) echo "$1" ;;
   esac
 }
 
@@ -226,7 +242,7 @@ while IFS="$tab" read -r tree rel; do
       [ "$changed" -eq 0 ] || sidebar_changed=1 ;;
     .claude/settings.json)
       put_json "$f" "$dst" "$mode" ;;
-    .ssh/*)
+    .ssh/*|.gnupg/*)
       put "$f" "$dst" 0600 ;;
     Library/LaunchAgents/local.hidutilKeyMapping.plist)
       if [ -e "$HOME/.config/dotfiles/swap-section-key" ]; then
@@ -243,15 +259,32 @@ while IFS="$tab" read -r tree rel; do
   esac
 done < "$tmp/home"
 
-for d in "$HOME/.ssh" "$HOME/.ssh/agent" "$HOME/.ssh/control" "$HOME/.ssh/config.d"; do
+for d in "$HOME/.ssh" "$HOME/.ssh/agent" "$HOME/.ssh/control" "$HOME/.ssh/config.d" "$HOME/.gnupg"; do
   if [ -d "$d" ] && [ "$(/usr/bin/stat -f %Lp "$d")" != "700" ]; then
     run /bin/chmod 700 "$d"
   fi
 done
 
+if [ -f "$HOME/.gitconfig.work" ]; then
+  work_email=$(git config -f "$HOME/.gitconfig.work" user.email 2>/dev/null || true)
+  work_key=$(git config -f "$HOME/.gitconfig.work" user.signingkey 2>/dev/null || true)
+  case "$work_email" in ""|you@example.invalid) work_email="" ;; esac
+  case "$work_key" in ""|YOUR-WORK-KEY-ID) work_key="" ;; esac
+  if [ -z "$work_email" ] || [ -z "$work_key" ]; then
+    echo "~/.gitconfig.work is missing your work email or signing key (or still has the placeholders): set user.email and user.signingkey there." >&2
+  fi
+fi
+
 for p in $prefs; do
   domain="$p"
   [ "$p" = ".GlobalPreferences" ] && domain="NSGlobalDomain"
+  case "$domain" in
+    com.apple.Safari|com.megamansec.magic-switch)
+      if [ ! -d "$HOME/Library/Containers/$domain" ]; then
+        echo "skipped $domain: open the app once, then rerun $(basename "$0")"
+        continue
+      fi ;;
+  esac
   merge_pref any "$domain" "$repo/macos/Users/jrogers/Library/Preferences/$p.plist"
 done
 
@@ -264,6 +297,7 @@ done
 
 if [ -n "$work" ]; then
   for p in $work_prefs; do
+    [ -f "$work/Users/jrogers/Library/Preferences/$p.plist" ] || continue
     merge_pref any "$p" "$work/Users/jrogers/Library/Preferences/$p.plist"
   done
 fi

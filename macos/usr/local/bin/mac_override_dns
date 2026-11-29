@@ -61,6 +61,31 @@ then
   add_dns_if_missing "State:/Network/Service/net.pulsesecure.pulse.nc.main/DNS"
 fi
 
+nord_interfaces=""
+for id in $(/usr/sbin/scutil --nc list | awk '/\(Connected\)/ && /com\.nordvpn\./ {
+  for (i = 1; i <= NF; i++) if ($i ~ /^[0-9A-F-]{36}$/) print $i }'); do
+  nord_interfaces="$nord_interfaces $(/usr/sbin/scutil --nc status "$id" | awk '/InterfaceName/ {print $3; exit}')"
+done
+
+if [ -n "${nord_interfaces# }" ]; then
+  for key in $(/usr/sbin/scutil <<'EOF' | awk '{print $4}'
+list State:/Network/Service/[^/]+/DNS
+EOF
+  ); do
+    interface=""
+    for subkey in "$key" "${key%/DNS}/IPv4"; do
+      [ -n "$interface" ] || interface=$(/usr/sbin/scutil <<EOF | awk '/InterfaceName/ {print $3; exit}'
+show ${subkey}
+EOF
+)
+    done
+    [ -n "$interface" ] || continue
+    case " $nord_interfaces " in
+      *" $interface "*) add_dns_if_missing "$key" ;;
+    esac
+  done
+fi
+
 if [ -d /Applications/Tailscale.app ] && [ "$(/usr/bin/defaults read \
   io.tailscale.ipn.macsys.network-extension UseTailscaleDNSSettings 2>/dev/null)" != "never" ]
 then

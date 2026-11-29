@@ -76,34 +76,7 @@
         }
       ]
     },
-    "zoommtg": {
-      "action": 4
-    },
-    "loomdesktop": {
-      "action": 4
-    },
-    "onepassword": {
-      "action": 4
-    },
-    "slack": {
-      "action": 4
-    },
-    "zoomus": {
-      "action": 4
-    },
     "macappstores": {
-      "action": 4
-    },
-    "utm": {
-      "action": 4
-    },
-    "app.rive.editor": {
-      "action": 4
-    },
-    "bitwarden": {
-      "action": 4
-    },
-    "claude": {
       "action": 4
     }
   },

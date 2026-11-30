@@ -34,9 +34,7 @@ user_pref("datareporting.dau.cachedUsageProfileGroupID", "b0bacafe-b0ba-cafe-b0b
 user_pref("datareporting.dau.cachedUsageProfileID", "beefbeef-beef-beef-beef-beeefbeefbee");
 user_pref("datareporting.healthreport.uploadEnabled", false);
 user_pref("datareporting.usage.uploadEnabled", false);
-user_pref("devtools.chrome.enabled", true);
 user_pref("doh-rollout.disable-heuristics", true);
-user_pref("dom.popup_maximum", 999999);
 user_pref("dom.security.https_only_mode", true);
 user_pref("dom.security.https_only_mode_ever_enabled", true);
 user_pref("dom.text-recognition.enabled", false);
@@ -66,7 +64,6 @@ user_pref("privacy.fingerprintingProtection", true);
 user_pref("privacy.globalprivacycontrol.enabled", true);
 user_pref("privacy.query_stripping.enabled", true);
 user_pref("privacy.query_stripping.enabled.pbmode", true);
-user_pref("privacy.sanitize.timeSpan", 0);
 user_pref("privacy.trackingprotection.allow_list.convenience.enabled", false);
 user_pref("privacy.trackingprotection.consentmanager.skip.pbmode.enabled", false);
 user_pref("privacy.trackingprotection.emailtracking.enabled", true);

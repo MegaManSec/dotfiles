@@ -2,7 +2,6 @@ user_pref("app.shield.optoutstudies.enabled", false);
 user_pref("browser.newtabpage.activity-stream.feeds.section.highlights", true);
 user_pref("browser.startup.page", 3);
 user_pref("browser.uiCustomization.state", "{\"placements\":{\"widget-overflow-fixed-list\":[],\"unified-extensions-area\":[],\"nav-bar\":[\"back-button\",\"forward-button\",\"vertical-spacer\",\"stop-reload-button\",\"urlbar-container\",\"downloads-button\",\"unified-extensions-button\",\"registrable-watcher_example_com-browser-action\",\"ublock0_raymondhill_net-browser-action\",\"reset-pbm-toolbar-button\"],\"TabsToolbar\":[\"tabbrowser-tabs\",\"new-tab-button\",\"customizableui-special-spring7\"],\"vertical-tabs\":[],\"PersonalToolbar\":[\"personal-bookmarks\"]},\"seen\":[\"save-to-pocket-button\",\"developer-button\",\"screenshot-button\",\"registrable-watcher_example_com-browser-action\",\"ublock0_raymondhill_net-browser-action\",\"reset-pbm-toolbar-button\",\"ai-window-toggle\",\"smartwindow-group-tabs-button\"],\"dirtyAreaCache\":[\"nav-bar\",\"vertical-tabs\",\"PersonalToolbar\",\"TabsToolbar\",\"unified-extensions-area\"],\"currentVersion\":28,\"newElementCount\":7}");
-user_pref("devtools.debugger.remote-enabled", true);
 user_pref("devtools.inspector.three-pane-enabled", false);
 user_pref("devtools.netmonitor.persistlog", true);
 user_pref("intl.locale.requested", "en-GB");

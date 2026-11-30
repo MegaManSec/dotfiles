@@ -45,7 +45,6 @@ user_pref("extensions.formautofill.creditCards.enabled", false);
 user_pref("findbar.highlightAll", true);
 user_pref("identity.fxaccounts.enabled", false);
 user_pref("intl.regional_prefs.use_os_locales", true);
-user_pref("media.getusermedia.microphone.prefer_voice_stream_with_processing.enabled", false);
 user_pref("network.dns.disablePrefetch", true);
 user_pref("network.http.referer.disallowCrossSiteRelaxingDefault.top_navigation", true);
 user_pref("network.http.speculative-parallel-limit", 0);

@@ -195,6 +195,59 @@ if sudo /usr/bin/defaults read /Library/Preferences/com.apple.loginwindow autoLo
   sudo sysadminctl -autologin off
 fi
 
+spotlight=/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist
+if ! sudo /usr/bin/plutil -convert xml1 -o - "$spotlight" > "$tmp/spotlight.plist" 2>/dev/null; then
+  echo "skipped Spotlight exclusions: give Terminal Full Disk Access (System Settings > Privacy & Security), reopen it, and rerun"
+else
+  if ! /usr/bin/plutil -extract Exclusions xml1 -o "$tmp/exclusions.plist" "$tmp/spotlight.plist" 2>/dev/null; then
+    sudo /usr/bin/plutil -insert Exclusions -array "$spotlight"
+    : > "$tmp/exclusions.plist"
+  fi
+  spotlight_changed=0
+  while IFS= read -r p; do
+    case "$p" in
+      /*) path="$p" ;;
+      *) path="$HOME/$p" ;;
+    esac
+    grep -qF "<string>$path</string>" "$tmp/exclusions.plist" && continue
+    echo "+ exclude $path from Spotlight"
+    sudo /usr/bin/plutil -insert Exclusions -string "$path" -append "$spotlight"
+    spotlight_changed=1
+  done <<'EOF'
+/Library/Developer
+.bundle
+.cache
+.claude
+.cocoapods
+.codeql
+.codex
+.electron
+.gem
+.gradle
+.local
+.npm
+.nvm
+.sdkman
+.vscode
+.yarn
+Library/Application Support/Claude
+Library/Application Support/Code
+Library/Application Support/Firefox
+Library/Application Support/Google
+Library/Application Support/Slack
+Library/Application Support/zoom.us
+Library/Caches
+Library/Developer
+Library/Logs
+Library/pnpm
+go
+work
+EOF
+  if [ "$spotlight_changed" -eq 1 ]; then
+    sudo /usr/bin/killall mds
+  fi
+fi
+
 if littlesnitch_ready; then
   while IFS= read -r line; do
     printf '%s\n' "$status" | sed 's/^ *//' | grep -qxF -- "$line" && continue

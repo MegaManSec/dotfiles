@@ -1,31 +1,68 @@
-This repository contains the configuration changes I have made on my FreeBSD system, as well as my MacOS system.
+Dotfiles for macOS and FreeBSD.
 
-To apply ./macos to a Mac, run ./sync-macos.sh as your user (-n prints what it would change). On a work Mac it also applies that Mac's overlay (./macos-aisle), whose files replace the base files with the same path.
+Run ./sync-macos.sh as your user to apply the macOS dotfiles. Use -n to preview changes. The Aisle overlay takes precedence over matching files in macos/.
 
-Before wiping the old Mac: run ./wifi-macos.sh export <file> and ./extras-macos.sh export-littlesnitch, export your GPG keys (see GPG signing below), and back up ~/.ssh (keys and known_hosts) and your real ~/.gitconfig.work outside this repository.
+Before wiping the old Mac
+------------------------
 
-On a new Mac:
-1. Run xcode-select --install, then git clone https://github.com/MegaManSec/dotfiles.git and cd into it.
-2. Copy your SSH keys from your backup into ~/.ssh as id_ed25519-personal-github, id_ed25519-personal-random and (on a work Mac) id_ed25519-work-github, and chmod 600 ~/.ssh/id_*, so ~/install.sh does not generate new ones.
-3. On a work Mac only, name its overlay: mkdir -p ~/.config/dotfiles && echo aisle > ~/.config/dotfiles/work.
-4. Give Terminal Full Disk Access (System Settings > Privacy & Security > Full Disk Access), quit and reopen it, then run ./sync-macos.sh, then ~/install.sh, then ./sync-macos.sh again. ~/install.sh also installs ~/Brewfile.work if there is one.
-5. Import your GPG keys and check signing (see GPG signing below). On the Aisle Mac, put your work email and signing key in ~/.gitconfig.work first, then install Tailscale by hand and sign in.
-6. Download and install these apps by hand from their own websites (not with Homebrew): BetterDisplay (activate its license again), Claude, Claude Code, Codex, Firefox, Google Chrome, LibreOffice, Little Snitch and Spotify, plus nvm, Node, yarn and pnpm if you need them (their settings are already synced).
-7. Open Little Snitch, approve its network extension, and turn on Settings > Security > Allow access via Terminal.
-8. Run ./extras-macos.sh and do the steps it prints at the end.
-9. Open Safari and Magic Switch once, then run ./sync-macos.sh again: their settings can only be written after their first launch.
-10. Run ./wifi-macos.sh import <file> with the file exported from the old Mac.
-11. Run git remote set-url origin git@github.com:MegaManSec/dotfiles.git to push over SSH.
+- Back up ~/.ssh (including known_hosts), ~/.gitconfig.work if present, and your GPG keys outside this repository. See GPG signing below.
+- Export Wi-Fi passwords with ./wifi-macos.sh export <file> outside the repository. Expect one admin prompt per network with a password.
+- Run ./extras-macos.sh export-littlesnitch to refresh littlesnitch-settings.txt. The export contains preferences. Back up rules separately.
 
-CodeQL isn't installed by default: run brew install --cask codeql, and new shells get the codeql-scan-* functions.
+Set up the new Mac
+------------------
 
-On a Mac whose built-in keyboard has a § key, create ~/.config/dotfiles/swap-section-key before syncing to swap § and `.
+1. Run xcode-select --install, clone https://github.com/MegaManSec/dotfiles.git, and cd into the checkout.
+2. Restore ~/.ssh from backup. The installer generates any missing keys named id_ed25519-personal-github, id_ed25519-personal-random, or id_ed25519-work-github. Set private key permissions to 600.
+3. On the Aisle Mac, enable the work overlay and restore your work Git identity before the first sync. See Work Git below. To swap § and ` on a keyboard with a § key, run `mkdir -p ~/.config/dotfiles && touch ~/.config/dotfiles/swap-section-key` before syncing.
+4. Give Terminal Full Disk Access in System Settings > Privacy & Security, then quit and reopen Terminal. Run these commands in order.
 
-Little Snitch settings (not rules) live in ./littlesnitch-settings.txt, which ./extras-macos.sh applies; refresh it with ./extras-macos.sh export-littlesnitch.
+       ./sync-macos.sh
+       ~/install.sh
+       ./sync-macos.sh
 
-Wi-Fi passwords are private, so they are not stored here: export them with ./wifi-macos.sh export <file> outside this repository (one admin prompt per network with a password), and load that file on the other Mac with ./wifi-macos.sh import <file>.
+   ~/install.sh uses Homebrew to install Magic Switch, dnscrypt-proxy, and the other packages in ~/Brewfile. It also reads ~/Brewfile.work if present. The second sync writes the dnscrypt-proxy configuration and then starts the service.
+5. Install BetterDisplay, Claude, Claude Code, Codex, Firefox, Google Chrome, LibreOffice, Little Snitch, and Spotify from their websites. Run the first sync before opening Firefox so the profile starts with the saved toolbar layout, 70% zoom, and search engines. Reactivate BetterDisplay. On the Aisle Mac, install Tailscale and sign in. Install nvm, Node, yarn, and pnpm as needed.
+6. Open Little Snitch, approve its network extension, and enable Settings > Security > Allow access via Terminal. Run ./extras-macos.sh and follow its printed checklist.
+7. Open Safari and the Homebrew-installed Magic Switch once to create their preference containers. Run ./sync-macos.sh again after connecting Tailscale on the Aisle Mac. Log out and back in when prompted.
+8. Restore Wi-Fi with ./wifi-macos.sh import <file>. Import and check any GPG keys you use. To push over SSH, run git remote set-url origin git@github.com:MegaManSec/dotfiles.git.
 
-GPG signing: every commit is signed. MegaManSec repositories always use the MegaManSec key 3379787973CD418B. Other repositories use the key in ~/.gitconfig.work on the Aisle Mac, and the MegaManSec key everywhere else, including FreeBSD. The keys are not stored here.
+For CodeQL, run brew install --cask codeql. The codeql-scan-* functions are available in new shells.
+
+Work Git
+--------
+
+On the Aisle Mac, enable the overlay before running ./sync-macos.sh.
+
+    mkdir -p ~/.config/dotfiles
+    echo aisle > ~/.config/dotfiles/work
+
+Restore ~/.gitconfig.work from backup before the first sync. If the file is missing, sync creates it from a template with placeholders. Later syncs preserve your edits.
+
+Set your work email before making work commits. Replace YOUR_WORK_EMAIL with your address.
+
+    git config -f "$HOME/.gitconfig.work" user.email YOUR_WORK_EMAIL
+
+To defer work signing, run both commands below. MegaManSec repositories keep their own signing settings.
+
+    git config -f "$HOME/.gitconfig.work" commit.gpgsign false
+    git config -f "$HOME/.gitconfig.work" tag.gpgsign false
+
+To enable work signing, import or generate your key, set user.signingkey in ~/.gitconfig.work, and set both signing flags to true if you previously disabled them.
+
+Work DNS
+--------
+
+The Aisle sync sets Wi-Fi DNS to 127.0.0.1 once dnscrypt-proxy answers a public lookup. If Tailscale is missing or disconnected, sync can finish and apply the Tailscale setting on a later run. Once Tailscale is connected, sync verifies that dnscrypt-proxy can also resolve this Mac's MagicDNS name before turning off Use Tailscale DNS settings.
+
+dnscrypt-proxy forwards tail5566.ts.net to Tailscale and resolves public names through its own upstreams. macOS gives VPNs priority in Network Service Order. To keep Tailscale DNS enabled while preferring local DNS for public names, a tailnet administrator can turn off Override DNS servers and use split DNS for private domains.
+
+Check both paths with `dig hello.com` and `dig north-code.tail5566.ts.net`. Both should show 127.0.0.1 as the server.
+
+GPG signing
+-----------
+
+Signing is enabled by default. MegaManSec repositories use key 3379787973CD418B. Other repositories use the work key on the Aisle Mac and the MegaManSec key everywhere else, including FreeBSD. Keep key backups outside this repository.
 - Export, on the old Mac into a directory <dir> outside this repository: gpg --export-secret-keys --armor > <dir>/gpg-secret-keys.asc, gpg --export-ownertrust > <dir>/gpg-ownertrust.txt, and cp -R ~/.gnupg/openpgp-revocs.d <dir>/.
 - Import: gpg --import <dir>/gpg-secret-keys.asc, gpg --import-ownertrust <dir>/gpg-ownertrust.txt, and cp -R <dir>/openpgp-revocs.d ~/.gnupg/ && chmod 700 ~/.gnupg/openpgp-revocs.d.
 - Check: git init ~/signtest && git -C ~/signtest commit --allow-empty -m test, then git -C ~/signtest log --show-signature -1 must say Good signature with the key you expect, then rm -rf ~/signtest. On a Mac, tick Save in Keychain at the passphrase prompt. On a work Mac, check a MegaManSec repository too.

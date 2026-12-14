@@ -81,7 +81,7 @@ changed=0
 prefs_changed=0
 dns_changed=0
 sidebar_changed=0
-import_failed=0
+sync_failed=0
 
 run() {
   echo "+ $*"
@@ -102,11 +102,7 @@ put() {
 
 seed_marker() {
   case "$1" in
-    "Library/Application Support/Firefox/Profiles/"*/*)
-      case "${1#Library/Application Support/Firefox/Profiles/*/}" in
-        user.js|chrome/*|extensions/*) ;;
-        *) printf '%s\n' "$1" | cut -d/ -f1-5 ;;
-      esac ;;
+    "Library/Application Support/Firefox/"*) ;;
     "Library/Application Support/com.apple.sharedfilelist/"*) ;;
     "Library/Application Support/"*/*) printf '%s\n' "$1" | cut -d/ -f1-3 ;;
     Library/Shortcuts/*) echo Library/Shortcuts ;;
@@ -195,7 +191,7 @@ merge_pref() {
   fi
   if [ "$dry" -eq 0 ] && ! defaults_host "$1" import "$2" "$tmp/merged.plist"; then
     echo "failed to import $2: give Terminal Full Disk Access (System Settings > Privacy & Security), reopen it, and rerun" >&2
-    import_failed=1
+    sync_failed=1
   fi
 }
 
@@ -214,6 +210,38 @@ list_files() {
 
 [ "$dry" -eq 1 ] || sudo -v
 
+firefox_dir="$HOME/Library/Application Support/Firefox"
+firefox_template=Profiles/escb03o9.default-release
+firefox_profile="$firefox_template"
+firefox_registered=0
+if [ -f "$firefox_dir/profiles.ini" ]; then
+  firefox_registered=1
+  firefox_profile=$(awk -F= '
+    /^\[/ { section = $0; next }
+    section == "[Install2656FF1E876E9973]" && $1 == "Default" {
+      sub(/^[^=]*=/, ""); installed = $0
+    }
+    section ~ /^\[Profile[0-9]+\]$/ && $1 == "Name" { names[section] = $2 }
+    section ~ /^\[Profile[0-9]+\]$/ && $1 == "Path" {
+      sub(/^[^=]*=/, ""); paths[section] = $0
+    }
+    END {
+      if (installed != "") print installed
+      else for (profile in names) {
+        if (names[profile] == "default-release" && paths[profile] != "") {
+          print paths[profile]; break
+        }
+      }
+    }' "$firefox_dir/profiles.ini")
+  if [ -z "$firefox_profile" ]; then
+    echo "Skipped Firefox settings because profiles.ini does not identify a release profile." >&2
+  fi
+fi
+case "$firefox_profile" in
+  ""|/*) ;;
+  *) firefox_profile="$firefox_dir/$firefox_profile" ;;
+esac
+
 list_files home > "$tmp/home"
 while IFS="$tab" read -r tree rel; do
   m="$(seed_marker "$rel")"
@@ -227,6 +255,22 @@ while IFS="$tab" read -r tree rel; do
   f="$home_src/$rel"
   dst="$HOME/$rel"
   mode="$(file_mode "$f")"
+  case "$rel" in
+    "Library/Application Support/Firefox/$firefox_template/"*)
+      [ -n "$firefox_profile" ] || continue
+      firefox_file="${rel#Library/Application Support/Firefox/$firefox_template/}"
+      dst="$firefox_profile/$firefox_file"
+      case "$firefox_file" in
+        user.js|chrome/*) put "$f" "$dst" "$mode" ;;
+        *) [ -e "$dst" ] || put "$f" "$dst" "$mode" ;;
+      esac
+      continue ;;
+    "Library/Application Support/Firefox/"*.ini)
+      if [ "$firefox_registered" -eq 0 ] && [ ! -e "$dst" ]; then
+        put "$f" "$dst" "$mode"
+      fi
+      continue ;;
+  esac
   m="$(seed_marker "$rel")"
   if [ -n "$m" ]; then
     seed "$rel" "$m" "$mode"
@@ -268,10 +312,15 @@ done
 if [ -f "$HOME/.gitconfig.work" ]; then
   work_email=$(git config -f "$HOME/.gitconfig.work" user.email 2>/dev/null || true)
   work_key=$(git config -f "$HOME/.gitconfig.work" user.signingkey 2>/dev/null || true)
-  case "$work_email" in ""|you@example.invalid) work_email="" ;; esac
-  case "$work_key" in ""|YOUR-WORK-KEY-ID) work_key="" ;; esac
-  if [ -z "$work_email" ] || [ -z "$work_key" ]; then
-    echo "~/.gitconfig.work is missing your work email or signing key (or still has the placeholders): set user.email and user.signingkey there." >&2
+  work_commit_sign=$(git config -f "$HOME/.gitconfig.work" --type=bool --default=true --get commit.gpgsign 2>/dev/null || true)
+  work_tag_sign=$(git config -f "$HOME/.gitconfig.work" --type=bool --default=true --get tag.gpgsign 2>/dev/null || true)
+  case "$work_email" in
+    ""|you@example.invalid) echo "Set user.email in ~/.gitconfig.work to your work email." >&2 ;;
+  esac
+  if [ "$work_commit_sign" != false ] || [ "$work_tag_sign" != false ]; then
+    case "$work_key" in
+      ""|YOUR-WORK-KEY-ID) echo "Set user.signingkey in ~/.gitconfig.work to your work signing key." >&2 ;;
+    esac
   fi
 fi
 
@@ -342,11 +391,67 @@ while IFS="$tab" read -r tree rel; do
   esac
 done < "$tmp/system"
 
-if [ "$dns_changed" -eq 1 ]; then
+if [ -x /opt/homebrew/sbin/dnscrypt-proxy ]; then
+  dns_loaded=0
   for plist in /Library/LaunchDaemons/*dnscrypt-proxy*.plist; do
     [ -f "$plist" ] || continue
-    run sudo /bin/launchctl kickstart -k "system/$(/usr/bin/plutil -extract Label raw -o - "$plist")" || true
+    dns_job="system/$(/usr/bin/plutil -extract Label raw -o - "$plist")"
+    /bin/launchctl print "$dns_job" >/dev/null 2>&1 || continue
+    dns_loaded=1
+    if [ "$dns_changed" -eq 1 ]; then
+      run sudo /bin/launchctl kickstart -k "$dns_job" || sync_failed=1
+    fi
   done
+  if [ "$dns_loaded" -eq 0 ]; then
+    run sudo /opt/homebrew/bin/brew services start dnscrypt-proxy || sync_failed=1
+  fi
+fi
+
+configure_work_dns() {
+  [ "$work" = "$repo/macos-aisle" ] && [ -x /opt/homebrew/sbin/dnscrypt-proxy ] || return 0
+
+  local_dns_ready=0
+  for attempt in 1 2 3; do
+    if /usr/bin/dig @127.0.0.1 +short +time=1 +tries=1 example.com. A | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+      local_dns_ready=1
+      break
+    fi
+    [ "$attempt" -eq 3 ] || sleep 1
+  done
+  if [ "$local_dns_ready" -eq 0 ]; then
+    echo "Skipped work DNS setup because dnscrypt-proxy did not resolve example.com. Rerun $(basename "$0") once local DNS is ready." >&2
+    return 0
+  fi
+
+  if ! /usr/sbin/networksetup -getdnsservers Wi-Fi 2>/dev/null | grep -qxF 127.0.0.1; then
+    run sudo /usr/local/bin/mac_override_dns || return 1
+  fi
+
+  tailscale=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+  [ -x "$tailscale" ] || return 0
+  [ "$("$tailscale" get accept-dns 2>/dev/null || true)" != false ] || return 0
+
+  if [ "$dry" -eq 0 ] && ! /usr/sbin/networksetup -getdnsservers Wi-Fi 2>/dev/null | grep -qxF 127.0.0.1; then
+    echo "Skipped Tailscale DNS setup because Wi-Fi DNS is not set to 127.0.0.1." >&2
+    return 0
+  fi
+  if ! tailscale_name=$("$tailscale" status --json --peers=false 2>/dev/null |
+       jq -er 'select(.BackendState == "Running") | .Self.DNSName | select(type == "string" and length > 0)'); then
+    echo "Skipped Tailscale DNS setup. Sign in and connect to Tailscale, then rerun $(basename "$0")." >&2
+    return 0
+  fi
+  if ! tailscale_ipv4=$("$tailscale" ip -4 2>/dev/null) || [ -z "$tailscale_ipv4" ] ||
+     ! /usr/bin/dig @127.0.0.1 +short +time=1 +tries=1 "$tailscale_name" A | grep -qxF "$tailscale_ipv4"; then
+    echo "Skipped Tailscale DNS setup because dnscrypt-proxy did not resolve the local MagicDNS name." >&2
+    return 0
+  fi
+
+  run "$tailscale" set --accept-dns=false
+}
+
+if ! configure_work_dns; then
+  echo "Could not apply work DNS settings. Rerun $(basename "$0") after resolving the error above." >&2
+  sync_failed=1
 fi
 
 if [ "$sidebar_changed" -eq 1 ]; then
@@ -358,6 +463,6 @@ if [ "$prefs_changed" -eq 1 ]; then
   echo "Log out and back in to apply the trackpad, keyboard and default app settings."
 fi
 
-if [ "$import_failed" -eq 1 ]; then
+if [ "$sync_failed" -eq 1 ]; then
   exit 1
 fi

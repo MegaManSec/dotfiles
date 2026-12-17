@@ -1,0 +1,46 @@
+#!/bin/bash
+usage() {
+  echo "usage: mac [-n] 'SHELL COMMAND' | mac [-n] PROGRAM [ARG...]   (runs on the Mac, in the same folder; -n: don't send stdin)" >&2
+  exit 64
+}
+send_stdin=1
+if [[ ${1:-} == -n ]]; then send_stdin=; shift; fi
+[[ $# -eq 0 ]] && usage
+if [[ -n ${CLAUDE_DOCKER_SECURE:-} ]]; then
+  echo "mac: not available in claude-secure" >&2
+  exit 69
+fi
+if [[ $PWD == *$'\n'* ]]; then
+  echo "mac: the folder name contains a newline" >&2
+  exit 1
+fi
+token=$(cat "${CLAUDE_DOCKER_DIR:?}/state/token") || exit 1
+if [[ $# -eq 1 ]]; then cmd=$1; else cmd=$(printf '%q ' "$@"); fi
+
+in=/dev/null
+if [[ -n $send_stdin && ( -p /dev/stdin || -f /dev/stdin ) ]]; then
+  in=$(mktemp) || exit 1
+  trap 'rm -f "$in"' EXIT
+  trap 'exit 143' TERM INT HUP
+  cat > "$in" || exit 1
+fi
+
+exec 3<>"/dev/tcp/host.docker.internal/${CLAUDE_DOCKER_HELPER_PORT:-47823}" || exit 1
+{
+  printf '%s\nrun %s %s\n%s\n' "$token" "$(stat -c %s "$in")" "$PWD" "$(printf '%s' "$cmd" | base64 -w0)"
+  cat "$in"
+} >&3
+
+held=
+while IFS= read -r l <&3 || [[ -n $l ]]; do
+  [[ -n $held ]] && printf '%s\n' "$held"
+  held=
+  if [[ $l == *__CLAUDE_DOCKER_EXIT__* ]]; then held=$l; else printf '%s\n' "$l"; fi
+done
+if [[ $held =~ ^(.*)__CLAUDE_DOCKER_EXIT__([0-9]+)$ ]]; then
+  printf '%s' "${BASH_REMATCH[1]}"
+  exit "${BASH_REMATCH[2]}"
+fi
+[[ -n $held ]] && printf '%s\n' "$held"
+echo "mac: the Mac side closed without an exit status" >&2
+exit 1

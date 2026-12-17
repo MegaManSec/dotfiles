@@ -129,12 +129,14 @@ else
 fi
 
 # SSH agent management
-[[ -d ~/.ssh/agent ]] || mkdir -p -m 700 ~/.ssh/agent
-export SSH_AUTH_SOCK=~/.ssh/agent/ssh-agent.sock
-ssh-add -l 2>/dev/null >/dev/null
-if [ $? -ge 2 ]; then
-  rm "$SSH_AUTH_SOCK" &>/dev/null
-  ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null
+if [[ -z ${CLAUDE_DOCKER:-} ]]; then
+  [[ -d ~/.ssh/agent ]] || mkdir -p -m 700 ~/.ssh/agent
+  export SSH_AUTH_SOCK=~/.ssh/agent/ssh-agent.sock
+  ssh-add -l 2>/dev/null >/dev/null
+  if [ $? -ge 2 ]; then
+    rm "$SSH_AUTH_SOCK" &>/dev/null
+    ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null
+  fi
 fi
 
 
@@ -204,7 +206,9 @@ ntmp() {
 
 # nvm
 export NVM_DIR="$HOME/.nvm"
-if [[ -s "$NVM_DIR/nvm.sh" ]]; then
+if [[ -n ${CLAUDE_DOCKER:-} ]]; then
+  :
+elif [[ -s "$NVM_DIR/nvm.sh" ]]; then
   source "$NVM_DIR/nvm.sh" --no-use
   [[ -r "$NVM_DIR/bash_completion" ]] && source "$NVM_DIR/bash_completion"
 elif [[ -s "${HOMEBREW_PREFIX:-}/opt/nvm/nvm.sh" ]]; then
@@ -245,6 +249,7 @@ fi
 [[ -d "$HOME/bin" ]] && PATH="$HOME/bin:$PATH"
 [[ -d "$HOME/.local/bin" ]] && PATH="$HOME/.local/bin:$PATH"
 
+[[ -r "$HOME/.bash_profile.work" ]] && source "$HOME/.bash_profile.work"
 [[ -r "$HOME/.bash_profile.local" ]] && source "$HOME/.bash_profile.local"
 
 # Drop duplicate and empty PATH entries

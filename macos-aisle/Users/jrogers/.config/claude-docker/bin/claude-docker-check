@@ -1,0 +1,79 @@
+#!/bin/bash
+pass=0 fail=0 skip=0
+ok()   { printf '\e[32mok\e[0m    %s\n' "$1"; pass=$((pass + 1)); }
+bad()  { printf '\e[31mFAIL\e[0m  %s: %s\n' "$1" "$(printf '%s' "$2" | tr '\n' ' ' | cut -c1-160)"; fail=$((fail + 1)); }
+note() { printf '\e[33mskip\e[0m  %s: %s\n' "$1" "$2"; skip=$((skip + 1)); }
+check() {
+  local name=$1 out; shift
+  if out=$("$@" 2>&1); then ok "$name"; else bad "$name" "$out"; fi
+}
+silent() {
+  local name=$1 port=$2 n
+  if ! exec 3<>"/dev/tcp/host.docker.internal/$port"; then
+    bad "$name" "nothing is listening on port $port"
+    return
+  fi 2>/dev/null
+  printf "$3" >&3
+  n=$(timeout 3 cat <&3 | wc -c)
+  exec 3>&-
+  ((n == 0)) && ok "$name" || bad "$name" "got $n bytes back"
+}
+want_chrome=
+[[ ${1:-} == --chrome ]] && want_chrome=1
+
+if [[ -n ${CLAUDE_DOCKER_SECURE:-} ]]; then
+  echo "claude-secure has no bridges to check" >&2
+  exit 0
+fi
+
+check "full-access container (HOME=$HOME)" test -n "${CLAUDE_DOCKER:-}" -a "$HOME" != /home/node
+check "timezone ${TZ:-unset}" test -n "${TZ:-}"
+check "SSH agent has keys" timeout 15 ssh-add -l
+out=$(timeout 15 ssh -T -o BatchMode=yes -o ConnectTimeout=10 git@github.com 2>&1)
+[[ $out == *"successfully authenticated"* ]] && ok "SSH login to GitHub" || bad "SSH login to GitHub" "$out"
+check "gh logged in as $(gh api user --jq .login 2>/dev/null)" gh api user --jq .login
+if timeout 15 gpg --list-secret-keys --with-colons 2>/dev/null | grep -q '^sec'; then
+  check "GPG signing (approve on the Mac if asked)" sh -c 'echo test | timeout 60 gpg --batch --clearsign >/dev/null'
+else
+  note "GPG signing" "no secret key in the Mac's gpg"
+fi
+out=$(mac echo ok 2>&1)
+[[ $out == ok ]] && ok "mac command" || bad "mac command" "$out"
+out=$(printf 'ok' | mac cat 2>&1)
+[[ $out == ok ]] && ok "mac command reads stdin" || bad "mac command reads stdin" "$out"
+out=$(cd /home/node && mac pwd 2>&1)
+[[ $out == *"does not exist on the Mac"* ]] && ok "mac command refuses a folder the Mac lacks" || bad "mac command refuses a folder the Mac lacks" "$out"
+check "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null)" docker version --format '{{.Server.Version}}'
+
+types=$(xclip -selection clipboard -t TARGETS -o 2>/dev/null)
+if [[ $types == *image/png* ]]; then
+  check "clipboard image paste" sh -c 'xclip -selection clipboard -t image/png -o | head -c 8 | grep -q PNG'
+  note "clipboard copy" "left alone so your image stays on the clipboard"
+else
+  saved=$(pbpaste 2>/dev/null)
+  marker="claude-docker-check $$"
+  printf '%s' "$marker" | pbcopy
+  [[ $(pbpaste) == "$marker" ]] && ok "clipboard copy and paste" || bad "clipboard copy and paste" "read back '$(pbpaste)'"
+  printf '%s' "$saved" | pbcopy
+  note "clipboard image paste" "copy an image first to test it"
+fi
+
+token=$(cat "${CLAUDE_DOCKER_DIR:?}/state/token" 2>/dev/null)
+silent "port 47821 refuses a wrong token" 47821 'wrong-token\nGETINFO version\n'
+silent "port 47822 refuses a wrong token" 47822 'wrong-token\n\0\0\0\001\013'
+silent "port 47823 refuses a wrong token" 47823 'wrong-token\nrun 0 /\nZWNobyBMRUFL\n'
+silent "port 47825 only takes copies" 47825 "$token"'\nrun 0 /\nZWNobyBMRUFL\n'
+
+if [[ -n $want_chrome ]]; then
+  dir=$(mktemp -d)
+  socat UNIX-LISTEN:"$dir/s" EXEC:/usr/local/bin/claude-docker-chrome-connect 2>"$dir/err" &
+  for _ in $(seq 50); do [[ -S $dir/s ]] && break; sleep 0.1; done
+  out=$(curl -sS -m 30 --unix-socket "$dir/s" http://127.0.0.1/json/version 2>&1; cat "$dir/err")
+  kill $! 2>/dev/null; rm -rf "$dir"
+  [[ $out == *'"Browser"'* ]] && ok "Chrome on the Mac" || bad "Chrome on the Mac" "$out"
+else
+  note "Chrome" "run with --chrome to start and test it"
+fi
+
+printf '\n%d ok, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
+((fail == 0))

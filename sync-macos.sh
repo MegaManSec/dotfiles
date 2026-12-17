@@ -312,8 +312,8 @@ done
 if [ -f "$HOME/.gitconfig.work" ]; then
   work_email=$(git config -f "$HOME/.gitconfig.work" user.email 2>/dev/null || true)
   work_key=$(git config -f "$HOME/.gitconfig.work" user.signingkey 2>/dev/null || true)
-  work_commit_sign=$(git config -f "$HOME/.gitconfig.work" --type=bool --default=true --get commit.gpgsign 2>/dev/null || true)
-  work_tag_sign=$(git config -f "$HOME/.gitconfig.work" --type=bool --default=true --get tag.gpgsign 2>/dev/null || true)
+  work_commit_sign=$(git config -f "$HOME/.gitconfig.work" --type=bool --default=false --get commit.gpgsign 2>/dev/null || true)
+  work_tag_sign=$(git config -f "$HOME/.gitconfig.work" --type=bool --default=false --get tag.gpgsign 2>/dev/null || true)
   case "$work_email" in
     ""|you@example.invalid) echo "Set user.email in ~/.gitconfig.work to your work email." >&2 ;;
   esac

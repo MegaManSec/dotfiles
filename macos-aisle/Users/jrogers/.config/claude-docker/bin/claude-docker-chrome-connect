@@ -1,0 +1,7 @@
+#!/bin/bash
+exec 3<>/dev/tcp/host.docker.internal/47823 || exit 1
+printf '%s\nchrome\n' "$(cat "${CLAUDE_DOCKER_DIR:?}/state/token")" >&3
+IFS= read -r -t 30 reply <&3
+exec 3>&-
+[[ $reply == ok ]] || { echo "claude-docker: ${reply:-no reply from the Mac helper}" >&2; exit 1; }
+exec socat - TCP:host.docker.internal:9222

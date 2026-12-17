@@ -4,7 +4,9 @@
   "enabledPlugins": {
     "clangd-lsp@claude-plugins-official": true,
     "humanizer@humanizer": true,
-    "swift-lsp@claude-plugins-official": true
+    "swift-lsp@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "pyright-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "humanizer": {

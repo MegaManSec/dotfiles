@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+state="${CLAUDE_DOCKER_DIR:?}/state"
+bin=/home/node/.local/bin/claude
+
+[[ $(locale charmap 2>/dev/null) == UTF-8 ]] || export LANG=C.UTF-8
+
+stamp=/home/node/.local/state/claude-docker-last-update
+if [[ ! -x $bin || -n ${CLAUDE_DOCKER_UPDATE:-} ]]; then
+  curl -fsSL https://claude.ai/install.sh | HOME=/home/node bash
+  mkdir -p "$(dirname "$stamp")" && touch "$stamp"
+elif [[ -z $(find "$stamp" -mmin -1440 2>/dev/null) ]]; then
+  echo "claude-docker: checking for a Claude Code update" >&2
+  HOME=/home/node timeout 120 env -u DISABLE_AUTOUPDATER "$bin" update >/dev/null 2>&1 || true
+  mkdir -p "$(dirname "$stamp")" && touch "$stamp"
+fi
+
+[[ -s $state/pubkeys.asc ]] && gpg --batch --quiet --import "$state/pubkeys.asc" 2>/dev/null || true
+[[ -s $state/ownertrust.txt ]] && gpg --batch --quiet --import-ownertrust "$state/ownertrust.txt" 2>/dev/null || true
+
+cfg=$HOME/.claude.json
+if [[ -f $cfg ]] && ! jq -e '.mcpServers.chrome and .mcpServers.playwright' "$cfg" >/dev/null; then
+  tmp=$(mktemp "$cfg.XXXXXX")
+  jq '.mcpServers.chrome //= {type: "stdio", command: "/usr/local/bin/claude-docker-chrome-mcp", args: [], env: {}}
+    | .mcpServers.playwright //= {type: "stdio", command: "/usr/local/bin/claude-docker-playwright-mcp", args: [], env: {}}' "$cfg" > "$tmp" && mv "$tmp" "$cfg" || rm -f "$tmp"
+fi
+
+set +e -m
+"$bin" "$@"
+status=$?
+resume() {
+  [[ -n $(jobs -sp) ]] || return 0
+  if [[ -n ${CLAUDE_DOCKER_TTY:-} ]]; then
+    { printf '%s\nsuspend %s\n' "$(cat "$state/token")" "$CLAUDE_DOCKER_TTY" >&3; IFS= read -r -t 5 _ <&3; } 2>/dev/null 3<>/dev/tcp/host.docker.internal/47823
+  fi
+  fg >/dev/null
+  status=$?
+  resume
+}
+resume
+exit "$status"

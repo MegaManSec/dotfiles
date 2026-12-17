@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+path=$PATH
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+stty susp undef 2>/dev/null || true
+
+host=$(getent ahostsv4 host.docker.internal | awk 'NR==1{print $1}')
+dns=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
+
+iptables -A OUTPUT -o lo -j ACCEPT
+if [[ -n $dns ]]; then
+  iptables -A OUTPUT -d "$dns" -p udp --dport 53 -j ACCEPT
+  iptables -A OUTPUT -d "$dns" -p tcp --dport 53 -j ACCEPT
+fi
+[[ -n $host ]] && iptables -A OUTPUT -d "$host" -p tcp --dport "${CLAUDE_DOCKER_HELPER_PORT:?}" -j ACCEPT
+for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3; do
+  iptables -A OUTPUT -d "$net" -j REJECT
+done
+if ip6tables -L >/dev/null 2>&1; then
+  for net in fc00::/7 fe80::/10; do ip6tables -A OUTPUT -d "$net" -j REJECT; done
+fi
+
+[[ -e /mnt/host/claude-docker.md ]] && cp --remove-destination /mnt/host/claude-docker.md /etc/claude-code/CLAUDE.md
+
+exec setpriv --reuid=node --regid=node --init-groups \
+  --inh-caps=-all --bounding-set=-all --no-new-privs \
+  env PATH="$path" /usr/local/bin/claude-docker-secure-session "$@"

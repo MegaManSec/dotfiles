@@ -1,0 +1,141 @@
+[[ "$OSTYPE" == darwin* ]] || return 0
+
+[[ -d "$HOME/.docker/bin" ]] && PATH="$PATH:$HOME/.docker/bin"
+ssh-add -l &>/dev/null || /usr/bin/ssh-add --apple-load-keychain -q &>/dev/null
+
+# Claude Code in Docker
+_claude_docker_up() {
+  docker info >/dev/null 2>&1 && return
+  echo "claude-docker: starting Docker Desktop" >&2
+  open -a Docker || return
+  local i
+  for i in {1..120}; do
+    docker info >/dev/null 2>&1 && return
+    sleep 1
+  done
+  echo "claude-docker: Docker Desktop did not start within 2 minutes" >&2
+  return 1
+}
+
+_claude_docker_image() {
+  local d="$HOME/.config/claude-docker" h today tag latest lock
+  h=$(cat "$d/Dockerfile" "$d"/bin/* | shasum | cut -c1-12)
+  today=$(date +%Y%m%d)
+  tag=claude-docker:$h-$today
+  if docker image inspect "$tag" >/dev/null 2>&1; then
+    echo "$tag"
+    return
+  fi
+  local -a build=(docker build -q --pull -t "$tag" --build-arg HOST_HOME="$HOME" --build-arg REFRESH="$today" "$d")
+  latest=$(docker images claude-docker --format '{{.Tag}}' | grep "^$h-" | sort | tail -1)
+  if [[ -n $latest ]]; then
+    lock="$d/state/build.lock"
+    if mkdir "$lock" 2>/dev/null || [[ -n $(find "$lock" -maxdepth 0 -mmin +60 2>/dev/null) ]]; then
+      touch "$lock"
+      ( ("${build[@]}"; rmdir "$lock") </dev/null >/dev/null 2>"$d/state/build.log" & )
+    fi
+    echo "claude-docker:$latest"
+    return
+  fi
+  echo "claude-docker: building $tag" >&2
+  "${build[@]}" >/dev/null || return
+  echo "$tag"
+}
+
+_claude_docker_attach() {
+  local name=$1 id=$2 saved= cut= p s; shift 2
+  if [[ -t 0 && -t 1 ]]; then
+    saved=$(stty -g 2>/dev/null)
+    trap 'stty raw -echo -iexten 2>/dev/null; kill -WINCH "$p" 2>/dev/null' CONT
+  fi
+  trap 'trap "" HUP TERM INT; cut=143; kill "$p" 2>/dev/null' HUP TERM INT
+  DOCKER_CLI_HINTS=false "$@" 0<&0 &
+  p=$!
+  while wait "$p"; s=$?; kill -0 "$p" 2>/dev/null; do :; done
+  [[ -n $saved ]] && stty "$saved" 2>/dev/null
+  docker exec "$name" claude-docker-end "$id" >/dev/null 2>&1 && docker stop "$name" >/dev/null 2>&1
+  return "${cut:-$s}"
+}
+
+claude() {
+  local d="$HOME/.config/claude-docker" name=claude-vm id=$$.$RANDOM$RANDOM tag spec cur tz gh_token tty
+  local -a cmd io
+  _claude_docker_up || return
+  "$d/host-bridges.sh" || return
+
+  tag=$(_claude_docker_image) || return
+
+  tz=$(readlink /etc/localtime); tz=${tz#*/zoneinfo/}
+  local -a run=(
+    --init --restart unless-stopped --network host --user node
+    -e HOME="$HOME" -e TZ="$tz" -e CLAUDE_DOCKER_DIR="$d"
+    -v "$HOME:$HOME"
+    -v /private/tmp:/tmp -v /private/tmp:/private/tmp
+    -v /private/var/folders:/var/folders -v /private/var/folders:/private/var/folders
+    -v /Volumes:/Volumes
+    -v /var/run/docker.sock:/var/run/docker.sock
+    -v claude-home:/home/node
+  )
+  spec=$(printf '%s\n' "$tag" "${run[@]}" | shasum | cut -c1-12)
+
+  cur=$(docker inspect -f '{{index .Config.Labels "claude-docker.spec"}}' "$name" 2>/dev/null)
+  if [[ -n $cur && $cur != "$spec" ]]; then
+    if docker exec "$name" pgrep -f claude-docker-session >/dev/null 2>&1; then
+      echo "claude-docker: update waits until every session in $name has exited" >&2
+    else
+      cur=
+    fi
+  fi
+  if [[ -z $cur ]]; then
+    docker rm -f "$name" >/dev/null 2>&1
+    docker run -d --name "$name" --label claude-docker.spec="$spec" "${run[@]}" "$tag" >/dev/null || return
+    docker images claude-docker --format '{{.Repository}}:{{.Tag}}' | grep -vxF "$tag" | xargs docker rmi >/dev/null 2>&1
+  elif [[ $(docker inspect -f '{{.State.Running}}' "$name") != true ]]; then
+    docker start "$name" >/dev/null || return
+  fi
+
+  local -a env=(
+    -e TERM -e COLORTERM -e TERM_PROGRAM -e TERM_PROGRAM_VERSION
+    -e LC_TERMINAL -e LC_TERMINAL_VERSION -e LANG
+    -e ANTHROPIC_API_KEY -e CLAUDE_DOCKER_UPDATE -e CLAUDE_DOCKER_SESSION="$id"
+  )
+  gh_token=$(gh auth token 2>/dev/null) && env+=(-e GH_TOKEN)
+  tty=$(tty 2>/dev/null) && env+=(-e CLAUDE_DOCKER_TTY="$tty")
+  if [[ ! -t 0 ]]; then io=(-i); elif [[ -t 1 ]]; then io=(-it); fi
+
+  cmd=(docker exec "${io[@]}" -w "$PWD" "${env[@]}" "$name" claude-docker-session "$@")
+  ( export GH_TOKEN=$gh_token; _claude_docker_attach "$name" "$id" "${cmd[@]}" )
+}
+
+claude-secure() {
+  local d="$HOME/.config/claude-docker" tag tz f
+  _claude_docker_up || return
+  "$d/host-bridges.sh" || return
+  tag=$(_claude_docker_image) || return
+
+  tz=$(readlink /etc/localtime); tz=${tz#*/zoneinfo/}
+  local -a args=(
+    --rm --init --user root
+    --cap-drop ALL --cap-add NET_ADMIN --cap-add SETUID --cap-add SETGID --cap-add SETPCAP
+    --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1
+    -e HOME=/home/node -e TZ="$tz" -e CLAUDE_DOCKER_SECURE=1 -e CLAUDE_DOCKER_HELPER_PORT=47825
+    -e TERM -e COLORTERM -e TERM_PROGRAM -e TERM_PROGRAM_VERSION
+    -e LC_TERMINAL -e LC_TERMINAL_VERSION -e LANG
+    -e GIT_CONFIG_COUNT=2
+    -e GIT_CONFIG_KEY_0=commit.gpgsign -e GIT_CONFIG_VALUE_0=false
+    -e GIT_CONFIG_KEY_1=tag.gpgSign -e GIT_CONFIG_VALUE_1=false
+    -v "$PWD:$PWD"
+    -v "claude-secure-$(pwd -P | shasum | cut -c1-12):/home/node"
+    -w "$PWD"
+  )
+  if [[ ! -t 0 ]]; then args+=(-i); elif [[ -t 1 ]]; then args+=(-it); fi
+  for f in settings.json CLAUDE.md skills; do
+    [[ -e $HOME/.claude/$f ]] && args+=(-v "$HOME/.claude/$f:/mnt/host/$f:ro")
+  done
+  [[ -e $d/CLAUDE.md ]] && args+=(-v "$d/CLAUDE.md:/mnt/host/claude-docker.md:ro")
+  for f in "$HOME"/.gitconfig "$HOME"/.gitconfig.* "$HOME"/.npmrc; do
+    [[ -f $f ]] && args+=(-v "$f:/home/node/${f##*/}:ro")
+  done
+
+  DOCKER_CLI_HINTS=false docker run "${args[@]}" --entrypoint /usr/local/bin/claude-docker-secure-init "$tag" "$@"
+}

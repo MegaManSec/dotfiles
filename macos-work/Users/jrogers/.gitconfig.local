@@ -1,12 +1,12 @@
-[url "ssh://git@github.com-weareaisle/weareaisle/"]
+[url "ssh://git@github.com-work/weareaisle/"]
     insteadOf = git@github.com:weareaisle/
     insteadOf = ssh://git@github.com/weareaisle/
     insteadOf = https://github.com/weareaisle/
-[url "ssh://git@github.com-aisle-anteater/aisle-anteater/"]
+[url "ssh://git@github.com-work/aisle-anteater/"]
     insteadOf = git@github.com:aisle-anteater/
     insteadOf = ssh://git@github.com/aisle-anteater/
     insteadOf = https://github.com/aisle-anteater/
-[url "ssh://git@github.com-cohere-ai/cohere-ai/"]
+[url "ssh://git@github.com-work/cohere-ai/"]
     insteadOf = git@github.com:cohere-ai/
     insteadOf = ssh://git@github.com/cohere-ai/
     insteadOf = https://github.com/cohere-ai/

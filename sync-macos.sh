@@ -10,7 +10,7 @@ if [ -e "$HOME/.config/dotfiles/work" ]; then
   overlay="$(head -n 1 "$HOME/.config/dotfiles/work")"
   case "$overlay" in
     ""|*[!a-z0-9-]*)
-      echo "$HOME/.config/dotfiles/work must name an overlay, such as aisle for ./macos-aisle." >&2
+      echo "$HOME/.config/dotfiles/work must name an overlay, such as work for ./macos-work." >&2
       exit 1 ;;
   esac
   work="$repo/macos-$overlay"
@@ -408,7 +408,7 @@ if [ -x /opt/homebrew/sbin/dnscrypt-proxy ]; then
 fi
 
 configure_work_dns() {
-  [ "$work" = "$repo/macos-aisle" ] && [ -x /opt/homebrew/sbin/dnscrypt-proxy ] || return 0
+  [ "$work" = "$repo/macos-work" ] && [ -x /opt/homebrew/sbin/dnscrypt-proxy ] || return 0
 
   local_dns_ready=0
   for attempt in 1 2 3; do

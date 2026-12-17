@@ -130,11 +130,14 @@ seed_root() {
 }
 
 put_json() {
-  if [ -f "$2" ] && [ -x /usr/bin/jq ]; then
-    /usr/bin/jq -s '.[0] * .[1]' "$2" "$1" > "$tmp/merged.json"
+  if [ ! -f "$2" ]; then
+    put "$@"
+  elif command -v jq >/dev/null; then
+    jq -s '.[0] * .[1]' "$2" "$1" > "$tmp/merged.json"
     put "$tmp/merged.json" "$2" "$3"
   else
-    put "$@"
+    changed=0
+    echo "skipped $2: install jq, then rerun $(basename "$0")" >&2
   fi
 }
 
@@ -322,6 +325,14 @@ if [ -f "$HOME/.gitconfig.work" ]; then
       ""|YOUR-WORK-KEY-ID) echo "Set user.signingkey in ~/.gitconfig.work to your work signing key." >&2 ;;
     esac
   fi
+fi
+
+if [ -n "$work" ] && [ -f "$HOME/.bash_profile.local" ]; then
+  for name in $(sed -n 's/^export \([A-Z_]*\)=$/\1/p' "$work/Users/jrogers/.bash_profile.local"); do
+    if ! grep -Eq "^[[:space:]]*(export )?$name=[\"']?[^\"'[:space:]]" "$HOME/.bash_profile.local"; then
+      echo "Set $name in ~/.bash_profile.local." >&2
+    fi
+  done
 fi
 
 for p in $prefs; do

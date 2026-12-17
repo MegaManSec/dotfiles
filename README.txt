@@ -5,7 +5,7 @@ Run ./sync-macos.sh as your user to apply the macOS dotfiles. Use -n to preview 
 Before wiping the old Mac
 ------------------------
 
-- Back up ~/.ssh (including known_hosts), ~/.gitconfig.work if present, and your GPG keys outside this repository. See GPG signing below.
+- Back up ~/.ssh (including known_hosts), ~/.gitconfig.work and ~/.bash_profile.local if present, and your GPG keys outside this repository. See GPG signing below.
 - Export Wi-Fi passwords with ./wifi-macos.sh export <file> outside the repository. Expect one admin prompt per network with a password.
 - Run ./extras-macos.sh export-littlesnitch to refresh littlesnitch-settings.txt. The export contains preferences. Back up rules separately.
 
@@ -22,7 +22,7 @@ Set up the new Mac
        ./sync-macos.sh
 
    ~/install.sh uses Homebrew to install Magic Switch, dnscrypt-proxy, and the other packages in ~/Brewfile. It also reads ~/Brewfile.work if present. The second sync writes the dnscrypt-proxy configuration and then starts the service.
-5. Install BetterDisplay, Claude, Claude Code, Codex, Firefox, Google Chrome, LibreOffice, Little Snitch, and Spotify from their websites. Run the first sync before opening Firefox so the profile starts with the saved toolbar layout, 70% zoom, and search engines. Reactivate BetterDisplay. On the work Mac, and install Tailscale and sign in. Install nvm, Node, yarn, and pnpm as needed.
+5. Install BetterDisplay, Claude, Claude Code, Codex, Firefox, Google Chrome, LibreOffice, Little Snitch, and Spotify from their websites. Run the first sync before opening Firefox so the profile starts with the saved toolbar layout, 70% zoom, and search engines. Reactivate BetterDisplay. On the work Mac, install Tailscale and sign in, then install Docker Desktop and open it once. Install nvm, Node, yarn, and pnpm as needed.
 6. Open Little Snitch, approve its network extension, and enable Settings > Security > Allow access via Terminal. Run ./extras-macos.sh and follow its printed checklist.
 7. Open Safari and the Homebrew-installed Magic Switch once to create their preference containers. Run ./sync-macos.sh again after connecting Tailscale on the work Mac. Log out and back in when prompted.
 8. Restore Wi-Fi with ./wifi-macos.sh import <file>. Import and check any GPG keys you use. To push over SSH, run git remote set-url origin git@github.com:MegaManSec/dotfiles.git.

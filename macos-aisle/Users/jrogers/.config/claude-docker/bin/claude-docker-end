@@ -1,0 +1,10 @@
+#!/bin/bash
+id=${1:?}
+pids() { grep -lzxF "CLAUDE_DOCKER_SESSION=$id" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3; }
+
+if pids | grep -qxF "$(pgrep -f claude-docker-session)"; then
+  kill -HUP $(pids) 2>/dev/null
+  for _ in $(seq 50); do [[ -n $(pids) ]] || break; sleep 0.1; done
+  kill -KILL $(pids) 2>/dev/null
+fi
+! pgrep -f claude-docker-session >/dev/null

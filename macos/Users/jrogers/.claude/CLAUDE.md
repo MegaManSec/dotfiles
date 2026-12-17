@@ -49,7 +49,7 @@ Treat every thread on our PRs the same way, from bots or people: fix it or reply
 Watch CI to the end and fix what breaks. Repeat fix, push, re-request Copilot, handle threads and held runs until a full pass finds nothing new and only checks a person must clear remain.
 
 - Keep replies short: under 128 characters where you can; PR text, commits and other posts under 256.
-- On our PRs, turn on squash auto-merge where the repo allows it, and request every CODEOWNERS group the files hit (last match wins).
+- On our PRs, request every CODEOWNERS group the files hit (last match wins). Never turn on auto-merge; the user merges.
 - When a check fails, read its log first: fix what we caused, rerun only infrastructure flakes, and ignore a cancelled run whose later rerun passed.
 - Before pushing, run lint and `prettier --check` on changed files. After rebasing an old PR, regenerate its lockfile and check its labels still fit.
 - After pushing to a teammate's PR, say that the user's approval there no longer counts.

@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LLM_MODEL="${LLM_MODEL:-deepseek}"
+cache="${XDG_CACHE_HOME:-${HOME}/.cache}/llm/models.json"
+
+usage() {
+  cat <<EOF
+usage: llm [-m model] [-s system-prompt] <prompt...>
+       echo "text" | llm [-m model] [prompt...]
+       llm models
+
+Sends the prompt to the work LLM gateway and prints the reply.
+Piped stdin is prepended to the prompt.
+
+A model can be a full id or part of one, such as opus, gpt or glm: the newest
+match is used. The model list is cached for a day; 'llm models' refreshes it.
+
+  LLM_URL    endpoint base URL ending in /v1 (required)
+  LLM_MODEL  default model     (default: ${LLM_MODEL})
+EOF
+}
+
+fetch_models() {
+  local tmp="${cache}.$$"
+  mkdir -p "${cache%/*}"
+  if curl -sS --fail --connect-timeout 5 --max-time 20 "${LLM_URL:?set it in ~/.bash_profile.local}/models" -o "${tmp}" \
+      && jq -e '.data | length > 0' "${tmp}" >/dev/null; then
+    mv "${tmp}" "${cache}"
+  else
+    rm -f "${tmp}"
+    echo "llm: could not fetch the model list" >&2
+    return 1
+  fi
+}
+
+find_model() {
+  jq -er --arg name "$1" '
+    ([.data[] | select(.id == $name)]
+     + ([.data[] | select(.id | ascii_downcase | contains($name | ascii_downcase))]
+        | sort_by([.release_date // "", -(.id | length)]) | reverse))
+    | .[0].id // empty' "${cache}"
+}
+
+post() {
+  local path="$1"
+  shift
+  curl -sS --fail-with-body "${LLM_URL}/${path}" -H 'Content-Type: application/json' "$@" -d @-
+}
+
+if [[ "${1:-}" == "models" ]]; then
+  fetch_models
+  jq -r '.data[].id' "${cache}" | sort
+  exit
+fi
+
+model="${LLM_MODEL}"
+system=""
+while getopts "m:s:h" opt; do
+  case "${opt}" in
+    m) model="${OPTARG}" ;;
+    s) system="${OPTARG}" ;;
+    h) usage; exit 0 ;;
+    *) usage >&2; exit 1 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+prompt="$*"
+if [[ -p /dev/stdin || -f /dev/stdin ]]; then
+  input="$(cat)"
+  prompt="${input}${prompt:+
+
+${prompt}}"
+fi
+[[ -n "${prompt}" ]] || { usage >&2; exit 1; }
+
+: "${LLM_URL:?set it in ~/.bash_profile.local}"
+if [[ -z "$(find "${cache}" -mmin -1440 2>/dev/null)" ]]; then
+  fetch_models || [[ -s "${cache}" ]] || exit 1
+fi
+id="$(find_model "${model}")" || { echo "llm: no model matches '${model}'; see 'llm models'" >&2; exit 1; }
+model="${id}"
+
+case "${model}" in
+  gpt-*)
+    printf '%s' "${prompt}" | jq -Rs --arg model "${model}" --arg system "${system}" \
+      '. as $prompt | {model: $model, input: $prompt}
+       + (if $system != "" then {instructions: $system} else {} end)' \
+      | post responses \
+      | jq -r 'if .output then [.output[] | select(.type == "message") | .content[]
+                 | select(.type == "output_text") | .text] | join("") else . end'
+    ;;
+  claude-*)
+    printf '%s' "${prompt}" | jq -Rs --arg model "${model}" --arg system "${system}" \
+      '. as $prompt | {model: $model, max_tokens: 16000, messages: [{role: "user", content: $prompt}]}
+       + (if $system != "" then {system: $system} else {} end)' \
+      | post messages -H 'anthropic-version: 2026-10-21' \
+      | jq -r 'if .content then
+                 if .stop_reason == "refusal" then
+                   "llm: \(.model) declined (\(.stop_details.category // "no category"))\n" | halt_error(1)
+                 else [.content[] | select(.type == "text") | .text] | join("") end
+               else . end'
+    ;;
+  *)
+    printf '%s' "${prompt}" | jq -Rs --arg model "${model}" --arg system "${system}" '. as $prompt | {
+        model: $model,
+        messages: ((if $system != "" then [{role: "system", content: $system}] else [] end)
+                   + [{role: "user", content: $prompt}])
+      }' \
+      | post chat/completions \
+      | jq -r 'if .choices then .choices[0].message.content // "" else . end'
+    ;;
+esac

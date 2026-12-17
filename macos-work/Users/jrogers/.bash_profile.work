@@ -5,6 +5,10 @@ ssh-add -l &>/dev/null || /usr/bin/ssh-add --apple-load-keychain -q &>/dev/null
 
 # Claude Code in Docker
 _claude_docker_up() {
+  if ! command -v docker >/dev/null; then
+    echo "claude-docker: docker not found: install Docker Desktop, open it once, then open a new terminal" >&2
+    return 1
+  fi
   docker info >/dev/null 2>&1 && return
   echo "claude-docker: starting Docker Desktop" >&2
   open -a Docker || return
@@ -98,6 +102,8 @@ claude() {
     -e TERM -e COLORTERM -e TERM_PROGRAM -e TERM_PROGRAM_VERSION
     -e LC_TERMINAL -e LC_TERMINAL_VERSION -e LANG
     -e ANTHROPIC_API_KEY -e CLAUDE_DOCKER_UPDATE -e CLAUDE_DOCKER_SESSION="$id"
+    -e ANTHROPIC_BASE_URL -e ANTHROPIC_AUTH_TOKEN -e ANTHROPIC_MODEL -e CLAUDE_CODE_SUBAGENT_MODEL
+    -e ANTHROPIC_DEFAULT_OPUS_MODEL -e ANTHROPIC_DEFAULT_SONNET_MODEL -e ANTHROPIC_DEFAULT_HAIKU_MODEL
   )
   gh_token=$(gh auth token 2>/dev/null) && env+=(-e GH_TOKEN)
   tty=$(tty 2>/dev/null) && env+=(-e CLAUDE_DOCKER_TTY="$tty")
@@ -105,6 +111,14 @@ claude() {
 
   cmd=(docker exec "${io[@]}" -w "$PWD" "${env[@]}" "$name" claude-docker-session "$@")
   ( export GH_TOKEN=$gh_token; _claude_docker_attach "$name" "$id" "${cmd[@]}" )
+}
+
+claude-glm() {
+  local url=${LLM_URL:?set it in ~/.bash_profile.local} model=oss/glm-5-3-fast
+  local -x ANTHROPIC_API_KEY= ANTHROPIC_BASE_URL=${url%/v1} ANTHROPIC_AUTH_TOKEN=unused
+  local -x ANTHROPIC_MODEL=$model CLAUDE_CODE_SUBAGENT_MODEL=$model
+  local -x ANTHROPIC_DEFAULT_OPUS_MODEL=$model ANTHROPIC_DEFAULT_SONNET_MODEL=$model ANTHROPIC_DEFAULT_HAIKU_MODEL=$model
+  claude "$@"
 }
 
 claude-secure() {

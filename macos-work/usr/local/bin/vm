@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<EOF
+usage: vm <command> [name] [args...]
+
+  up [name]               create a VM (default name: onboarding-vm-<user>-<date>)
+  auth [name]             authenticate the VM (interactive: browser sign-ins, tokens)
+  ls                      list your VMs
+  ssh [name] [cmd...]     open a shell, or run a command
+  start [name]            start a stopped VM
+  stop [name]             stop a VM (keeps its disk)
+  rm [name]               delete a VM (asks for confirmation)
+
+[name] defaults to your most recently created VM.
+
+  VM_SCRIPTS  checkout of the work onboarding repository (required)
+  VM_PROJECT  Google Cloud project (required)
+EOF
+}
+
+my_vms() {
+  command -v gcloud >/dev/null || { echo "vm: gcloud is not installed" >&2; exit 1; }
+  local owner
+  owner="$(gcloud config get account 2>/dev/null | tr '@.' '--')"
+  gcloud compute instances list --project "${VM_PROJECT}" \
+    --filter="labels.created-by~^${owner}-" --sort-by=~creationTimestamp "$@"
+}
+
+vm_name() {
+  if [[ -n "${1:-}" ]]; then
+    echo "$1"
+    return
+  fi
+  local name
+  name="$(my_vms --format='value(name)' --limit=1)" || exit 1
+  [[ -n "${name}" ]] || { echo "vm: you have no VMs; create one with 'vm up'" >&2; exit 1; }
+  echo "${name}"
+}
+
+cmd="${1:-}"
+shift || true
+
+case "${cmd}" in
+  -h|--help|help|"") usage; exit ;;
+esac
+: "${VM_SCRIPTS:?set it in ~/.bash_profile.local}" "${VM_PROJECT:?set it in ~/.bash_profile.local}"
+
+case "${cmd}" in
+  up) exec "${VM_SCRIPTS}/create_onboarding_vm.sh" "$@" ;;
+  ls) my_vms --format='table(name,zone.basename(),status,machineType.basename(),creationTimestamp.date("%Y-%m-%d"))' ;;
+  auth|ssh|start|stop|rm)
+    name="$(vm_name "${1:-}")"
+    shift || true
+    case "${cmd}" in
+      auth)  exec "${VM_SCRIPTS}/authenticate_vm.sh" "${name}" ;;
+      start) exec "${VM_SCRIPTS}/bin/start_vm" "${name}" ;;
+      stop)  exec "${VM_SCRIPTS}/bin/stop_vm" "${name}" ;;
+      rm)    exec "${VM_SCRIPTS}/bin/delete_vm" "${name}" ;;
+      ssh)
+        if (($# > 0)); then
+          exec "${VM_SCRIPTS}/bin/run_on_vm" "${name}" --command "$*"
+        fi
+        exec "${VM_SCRIPTS}/bin/run_on_vm" "${name}"
+        ;;
+    esac
+    ;;
+  *) usage >&2; exit 1 ;;
+esac

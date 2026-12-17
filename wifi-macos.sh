@@ -37,7 +37,11 @@ has_password() {
 
 case "$1" in
   export)
-    out="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+    if ! dir="$(cd "$(dirname "$2")" 2>/dev/null && pwd)"; then
+      echo "No such folder: $(dirname "$2")" >&2
+      exit 1
+    fi
+    out="$dir/$(basename "$2")"
     case "$out" in
       "$repo"/*)
         echo "Refusing to write Wi-Fi passwords inside this public repository." >&2
@@ -67,7 +71,10 @@ case "$1" in
     echo "Wrote $(wc -l < "$out" | tr -d ' ') networks to $out"
     ;;
   import)
-    [ -f "$2" ] || usage
+    if [ ! -f "$2" ]; then
+      echo "No such file: $2" >&2
+      exit 1
+    fi
     sudo -v
     known="$(networksetup -listpreferredwirelessnetworks "$device" | sed "1d; s/^$tab//")"
     while IFS="$tab" read -r ssid password; do

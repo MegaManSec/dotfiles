@@ -3,6 +3,6 @@
     email = MegaManSec@users.noreply.github.com
     signingkey = 3379787973CD418B
 [commit]
-    gpgsign = true
+    gpgsign = false
 [tag]
-    gpgSign = true
+    gpgSign = false

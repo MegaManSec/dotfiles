@@ -1,0 +1,4 @@
+#!/bin/bash
+port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+setpriv --pdeathsig TERM socat TCP-LISTEN:"$port",bind=127.0.0.1,reuseaddr,fork EXEC:/usr/local/bin/claude-docker-chrome-connect 2>/dev/null &
+exec chrome-devtools-mcp --browser-url "http://127.0.0.1:$port" --no-usage-statistics --no-performance-crux "$@"

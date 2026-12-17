@@ -1,0 +1,16 @@
+#!/bin/bash
+set -uo pipefail
+
+bridge() {
+  socat UNIX-LISTEN:"$1",fork,unlink-early,mode=600 EXEC:"/usr/local/bin/claude-docker-gated $2" 2>/dev/null &
+}
+
+bridge "$SSH_AUTH_SOCK" 47822
+mkdir -p -m 700 "$GNUPGHOME"
+echo no-autostart > "$GNUPGHOME/gpg.conf"
+gpgconf --create-socketdir
+bridge "$(gpgconf --list-dirs agent-socket)" 47821
+
+[[ -S /var/run/docker.sock ]] && sudo chmod 666 /var/run/docker.sock
+
+exec sleep infinity

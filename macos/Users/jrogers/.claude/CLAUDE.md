@@ -30,15 +30,15 @@ Before handing over or sending: read the text back line by line as Slack will sh
 
 Use `git` for anything that lives in the repository: file contents at a commit (`git show <sha>:<path>`), diffs, logs, blame, merge bases and PR heads (`git fetch origin pull/<n>/head`). Use `gh` or the GitHub MCP tools only for data git cannot give: PR metadata, reviews and comments, check runs, Actions runs, issues, and posting. Never use `curl` for GitHub. If SSH fetch fails, fetch over HTTPS with `git -c credential.helper='!gh auth git-credential' fetch https://github.com/<org>/<repo>.git ...`. Put the same rule in subagent prompts; `gh api` loops share one 5,000/hour quota across every tool and agent.
 
-## Commit identity and signing
+## Commit identity
 
 Every commit carries the identity of the GitHub account the work belongs to. That is the account that owns the repo or fork being pushed to.
 
-- **MegaManSec**: MegaManSec/* repos, and upstream PRs pushed from a MegaManSec fork (e.g. MegaManSec/clap → clap-rs/clap). Use `user.name="Joshua Rogers"`, `user.email=MegaManSec@users.noreply.github.com`, `user.signingkey=3379787973CD418B`.
+- **MegaManSec**: MegaManSec/* repos, and upstream PRs pushed from a MegaManSec fork (e.g. MegaManSec/clap → clap-rs/clap). Use `user.name="Joshua Rogers"`, `user.email=MegaManSec@users.noreply.github.com`.
 
-Pass the right identity with `-c ... -c commit.gpgsign=true` on every commit, amend, cherry-pick and rebase, and put the same rule in subagent prompts. If you can't tell which account a repo belongs to, ask.
+Pass the right identity with `-c ...` on every commit, amend, cherry-pick and rebase, and put the same rule in subagent prompts. If you can't tell which account a repo belongs to, ask.
 
-Before pushing, run `git log --format='%h %G? %GK %ae %ce' <base>..HEAD`. Every new commit must show `G`, the right key, and the right email as both author and committer.
+Before pushing, run `git log --format='%h %ae %ce' <base>..HEAD`. Every new commit must show the right email as both author and committer.
 
 ## PR reviews
 

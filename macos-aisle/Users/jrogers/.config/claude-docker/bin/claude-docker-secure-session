@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+[[ $(locale charmap 2>/dev/null) == UTF-8 ]] || export LANG=C.UTF-8
+
+mkdir -p "$HOME/.claude"
+for f in settings.json CLAUDE.md; do
+  [[ -e /mnt/host/$f ]] && cp "/mnt/host/$f" "$HOME/.claude/$f"
+done
+if [[ -d /mnt/host/skills ]]; then
+  rm -rf "$HOME/.claude/skills"
+  cp -r /mnt/host/skills "$HOME/.claude/skills"
+fi
+
+set +e -m
+/usr/local/bin/claude "$@"
+status=$?
+resume() {
+  [[ -n $(jobs -sp) ]] || return 0
+  fg >/dev/null
+  status=$?
+  resume
+}
+resume
+exit "$status"

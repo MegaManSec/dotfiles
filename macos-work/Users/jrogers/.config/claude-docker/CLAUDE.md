@@ -8,6 +8,10 @@ Everything here is GNU: coreutils, sed, gawk, findutils `xargs`, GNU `tar`. `gre
 
 The user's home, `/tmp`, `/var/folders` and `/Volumes` are the Mac's, mounted at the same paths. `/home/node`, `/usr`, `/etc` and everything else belong to the container.
 
+`TMPDIR` is the container's own `/var/tmp`: Docker Desktop's share of the Mac's `/tmp` can't truncate a deleted-but-open file, which breaks pytest's output capture. Write a file the Mac must see to `/tmp` by name.
+
+`uv` is installed. Its cache, Pythons and tools live in `/home/node`, a persistent volume, not in the Mac's home.
+
 ## Running commands on the Mac
 
 `mac 'SHELL COMMAND'` or `mac PROGRAM ARG...` runs a command on the Mac, in the same folder, through a login bash, and exits with its status. Use it for anything only the Mac has (`chflags`, `defaults`, `launchctl`, `osascript`, Keychain, BSD tool flags, paths outside the mounts) before saying something can't be done from here. Changing the Mac's state still needs the user's OK.

@@ -44,6 +44,7 @@ RUN usermod -d "$HOST_HOME" node \
  && mkdir -p /etc/claude-code \
  && ln -sfn "$HOST_HOME/.config/claude-docker/CLAUDE.md" /etc/claude-code/CLAUDE.md
 
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 COPY bin/ /usr/local/bin/
 RUN cd /usr/local/bin \
  && for n in xdg-open open pbcopy pbpaste xclip xsel wl-copy wl-paste; do ln -sf claude-docker-host "$n"; done
@@ -53,5 +54,9 @@ ENV BROWSER=xdg-open CLAUDE_DOCKER=1 DISABLE_AUTOUPDATER=1 DISPLAY=:0 XDG_RUNTIM
     SSH_AUTH_SOCK=/run/user/1000/ssh-agent.sock GNUPGHOME=/home/node/.gnupg-bridge \
     NPM_CONFIG_PREFIX=/home/node/.npm-global PYTHONUSERBASE=/home/node/.local \
     GOPATH=/home/node/go CARGO_HOME=/home/node/.cargo RUSTUP_HOME=/home/node/.rustup \
+    TMPDIR=/var/tmp CLAUDE_CODE_TMPDIR=/tmp \
+    UV_CACHE_DIR=/home/node/.cache/uv UV_PYTHON_INSTALL_DIR=/home/node/.local/share/uv/python \
+    UV_PYTHON_BIN_DIR=/home/node/.local/bin UV_TOOL_DIR=/home/node/.local/share/uv/tools \
+    UV_TOOL_BIN_DIR=/home/node/.local/bin UV_LINK_MODE=copy \
     PATH=/home/node/.npm-global/bin:/home/node/.local/bin:/home/node/go/bin:/home/node/.cargo/bin:$PATH
 CMD ["/usr/local/bin/claude-docker-init"]

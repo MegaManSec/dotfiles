@@ -2,6 +2,8 @@ Dotfiles for macOS and FreeBSD.
 
 Run ./sync-macos.sh as your user to apply the macOS dotfiles. Use -n to preview changes. The work overlay takes precedence over matching files in macos/.
 
+Sync copies macos/Users/jrogers into your home folder, whatever your account is called. To use another folder in macos/Users, such as alice, run `mkdir -p ~/.config/dotfiles && echo alice > ~/.config/dotfiles/user` before syncing. Sync then reads Users/alice and var/at/tabs/alice, in macos/ and in the work overlay.
+
 Before wiping the old Mac
 ------------------------
 

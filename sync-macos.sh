@@ -5,6 +5,19 @@ export PATH
 
 repo="$(cd "$(dirname "$0")" && pwd)"
 tab="$(printf '\t')"
+user=jrogers
+if [ -e "$HOME/.config/dotfiles/user" ]; then
+  user="$(head -n 1 "$HOME/.config/dotfiles/user")"
+  case "$user" in
+    ""|.*|*[!A-Za-z0-9._-]*)
+      echo "$HOME/.config/dotfiles/user must name a folder in ./macos/Users, such as jrogers." >&2
+      exit 1 ;;
+  esac
+fi
+if [ ! -d "$repo/macos/Users/$user" ]; then
+  echo "$repo/macos/Users/$user does not exist. Name a folder in ./macos/Users in $HOME/.config/dotfiles/user." >&2
+  exit 1
+fi
 work=""
 if [ -e "$HOME/.config/dotfiles/work" ]; then
   overlay="$(head -n 1 "$HOME/.config/dotfiles/work")"
@@ -199,7 +212,7 @@ merge_pref() {
 }
 
 list_files() {
-  if [ "$1" = home ]; then sub=Users/jrogers/; else sub=; fi
+  if [ "$1" = home ]; then sub="Users/$user/"; else sub=; fi
   for tree in "$repo/macos" ${work:+"$work"}; do
     [ -d "$tree/$sub" ] || continue
     (cd "$tree/$sub" && find . -type f ! -name .DS_Store ! -path './Users/*') | sed 's|^\./||' | while IFS= read -r rel; do
@@ -254,7 +267,7 @@ while IFS="$tab" read -r tree rel; do
 done < "$tmp/home" | sort -u > "$tmp/seeding"
 
 while IFS="$tab" read -r tree rel; do
-  home_src="$tree/Users/jrogers"
+  home_src="$tree/Users/$user"
   f="$home_src/$rel"
   dst="$HOME/$rel"
   mode="$(file_mode "$f")"
@@ -327,8 +340,8 @@ if [ -f "$HOME/.gitconfig.work" ]; then
   fi
 fi
 
-if [ -n "$work" ] && [ -f "$HOME/.bash_profile.local" ]; then
-  for name in $(sed -n 's/^export \([A-Z_]*\)=$/\1/p' "$work/Users/jrogers/.bash_profile.local"); do
+if [ -n "$work" ] && [ -f "$HOME/.bash_profile.local" ] && [ -f "$work/Users/$user/.bash_profile.local" ]; then
+  for name in $(sed -n 's/^export \([A-Z_]*\)=$/\1/p' "$work/Users/$user/.bash_profile.local"); do
     if ! grep -Eq "^[[:space:]]*(export )?$name=[\"']?[^\"'[:space:]]" "$HOME/.bash_profile.local"; then
       echo "Set $name in ~/.bash_profile.local." >&2
     fi
@@ -336,6 +349,7 @@ if [ -n "$work" ] && [ -f "$HOME/.bash_profile.local" ]; then
 fi
 
 for p in $prefs; do
+  [ -f "$repo/macos/Users/$user/Library/Preferences/$p.plist" ] || continue
   domain="$p"
   [ "$p" = ".GlobalPreferences" ] && domain="NSGlobalDomain"
   case "$domain" in
@@ -345,11 +359,11 @@ for p in $prefs; do
         continue
       fi ;;
   esac
-  merge_pref any "$domain" "$repo/macos/Users/jrogers/Library/Preferences/$p.plist"
+  merge_pref any "$domain" "$repo/macos/Users/$user/Library/Preferences/$p.plist"
 done
 
 for p in $byhost_prefs; do
-  for f in "$repo/macos/Users/jrogers/Library/Preferences/ByHost/$p".*.plist; do
+  for f in "$repo/macos/Users/$user/Library/Preferences/ByHost/$p".*.plist; do
     [ -f "$f" ] || continue
     merge_pref byhost "$p" "$f"
   done
@@ -357,8 +371,8 @@ done
 
 if [ -n "$work" ]; then
   for p in $work_prefs; do
-    [ -f "$work/Users/jrogers/Library/Preferences/$p.plist" ] || continue
-    merge_pref any "$p" "$work/Users/jrogers/Library/Preferences/$p.plist"
+    [ -f "$work/Users/$user/Library/Preferences/$p.plist" ] || continue
+    merge_pref any "$p" "$work/Users/$user/Library/Preferences/$p.plist"
   done
 fi
 
@@ -376,14 +390,15 @@ while IFS="$tab" read -r tree rel; do
     etc/sudoers.d/*)
       /usr/sbin/visudo -cqf "$f"
       put_root "$f" "/$rel" 0440 ;;
-    var/at/tabs/*)
-      {
-        grep -v '^# ' "$repo/macos/$rel" 2>/dev/null
-        [ -n "$work" ] && grep -v '^# ' "$work/$rel" 2>/dev/null
-      } > "$tmp/crontab"
+    var/at/tabs/"$user")
+      for t in "$repo/macos/$rel" ${work:+"$work/$rel"}; do
+        [ ! -f "$t" ] || sed '/^# /d' "$t"
+      done > "$tmp/crontab"
       if ! { crontab -l 2>/dev/null | grep -v '^# '; } | /usr/bin/cmp -s - "$tmp/crontab"; then
         run crontab "$tmp/crontab"
       fi ;;
+    var/at/tabs/*)
+      ;;
     usr/local/bin/*)
       put_root "$f" "/$rel" 0755 ;;
     usr/local/etc/blocked-hosts)

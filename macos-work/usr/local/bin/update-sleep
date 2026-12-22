@@ -1,0 +1,23 @@
+changed=0
+
+set_idle_time() {
+    local f="$1"
+    local key="$2"
+
+    if [ "$(sudo /usr/libexec/PlistBuddy -c "Print $key" "$f")" != "900" ]; then
+        sudo /usr/libexec/PlistBuddy -c "Set $key 900" "$f" &&
+        sudo /usr/bin/plutil -convert binary1 "$f" &&
+        changed=1
+    fi
+}
+
+base="/Library/Managed Preferences"
+user="${SUDO_USER:-$(id -un)}"
+
+set_idle_time "$base/com.apple.screensaver.plist" ":idleTime"
+set_idle_time "$base/$user/com.apple.screensaver.plist" ":idleTime"
+set_idle_time "$base/$user/complete.plist" ":com.apple.screensaver:idleTime:value"
+
+if [ "$changed" = 1 ]; then
+    sudo /usr/bin/killall cfprefsd
+fi

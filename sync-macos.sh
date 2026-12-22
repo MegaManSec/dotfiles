@@ -377,8 +377,11 @@ while IFS="$tab" read -r tree rel; do
       /usr/sbin/visudo -cqf "$f"
       put_root "$f" "/$rel" 0440 ;;
     var/at/tabs/*)
-      grep -v '^# ' "$f" > "$tmp/crontab"
-      if ! crontab -l 2>/dev/null | /usr/bin/cmp -s - "$tmp/crontab"; then
+      {
+        grep -v '^# ' "$repo/macos/$rel" 2>/dev/null
+        [ -n "$work" ] && grep -v '^# ' "$work/$rel" 2>/dev/null
+      } > "$tmp/crontab"
+      if ! { crontab -l 2>/dev/null | grep -v '^# '; } | /usr/bin/cmp -s - "$tmp/crontab"; then
         run crontab "$tmp/crontab"
       fi ;;
     usr/local/bin/*)

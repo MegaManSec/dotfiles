@@ -229,14 +229,30 @@ if command -v nvm &>/dev/null; then
   fi
   unset nvm_alias nvm_default
 
+  _nvm_fast_use() {
+    [[ -r "$1" && -n "${NVM_BIN:-}" && ":$PATH:" == *":$NVM_BIN:"* ]] || return 1
+    local want dir=""
+    want=$(<"$1")
+    want=${want//[[:space:]]/}
+    want=${want#v}
+    if [[ "$want" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      dir="$NVM_DIR/versions/node/v$want"
+    elif [[ "$want" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+      dir=$(printf '%s\n' "$NVM_DIR/versions/node/v$want".* | sort -V | tail -n 1)
+    fi
+    [[ -n "$dir" && -d "$dir/bin" ]] || return 1
+    PATH=${PATH/"$NVM_BIN"/"$dir/bin"}
+    export NVM_BIN="$dir/bin" NVM_INC="$dir/include/node"
+  }
+
   enter_directory() {
     [[ $PWD == "$PREV_PWD" ]] && return
     PREV_PWD=$PWD
     if [[ -r .nvmrc ]]; then
-      nvm use
+      _nvm_fast_use .nvmrc || nvm use
       NVM_DIRTY=true
     elif [[ $NVM_DIRTY == true ]]; then
-      nvm use default
+      _nvm_fast_use "$NVM_DIR/alias/default" || nvm use default
       NVM_DIRTY=false
     fi
   }
